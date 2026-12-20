@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, version } from 'react' ;
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ShieldAlert,
   Activity,
@@ -35,7 +35,11 @@ import {
   ArrowRight,
   Mountain,
   CheckSquare,
-  Square
+  Square,
+  Play,
+  X,
+  RotateCcw,
+  Users
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -50,6 +54,14 @@ import {
   ReferenceArea,
   Legend
 } from 'recharts';
+import TreadmillRampPreview from './components/TreadmillRampPreview';
+import GuidedWalkModal from './components/GuidedWalkModal';
+import {
+  CLIMB_LANDMARKS,
+  DEMO_PERSONAS,
+  SESSION_PHASES_TIMELINE,
+  MYOKINE_MEDIATORS
+} from './data/clinicalExtras';
 
 // ============================================================================
 // CLINICAL DATA CONSTANTS (ACSM, FRIEND Registry 2022, ACOG, AHA/ACC, IWGDF)
@@ -175,6 +187,8 @@ const BODY_PARTS = [
   {
     id: 'brain',
     name: 'Brain, Eyes & Vestibular',
+    shortName: 'Brain',
+    labelSide: 'left',
     cx: 120, cy: 36,
     getStatus: (g) => (g >= 15 ? 'amber' : 'amber'),
     mechanics: (g) => g === 0 ? 'Neutral gaze and baseline optic flow.' : `Central Command accelerates HR/ventilation early. Head pitch adjusts (~83.7° at steep grades) to reconcile optic flow with the ${Math.atan(g/100)*180/Math.PI | 0}° tilt.`,
@@ -185,6 +199,8 @@ const BODY_PARTS = [
   {
     id: 'heart_lungs',
     name: 'Heart, Vessels & Lungs',
+    shortName: 'Heart & Lungs',
+    labelSide: 'left',
     cx: 120, cy: 96,
     getStatus: (g) => (g >= 15 ? 'red' : g >= 8 ? 'amber' : 'green'),
     mechanics: (g) => `At ${g}% grade, cardiac output, 3–4× coronary flow, and minute ventilation scale sharply. Nitric oxide (NO) and post-walk mast-cell histamine (H1/H2) dilate leg vessels by ~20% for 2–4 hours.`,
@@ -195,6 +211,8 @@ const BODY_PARTS = [
   {
     id: 'skin_heat',
     name: 'Thermoregulation & Skin',
+    shortName: 'Heat & Skin',
+    labelSide: 'right',
     cx: 162, cy: 96,
     getStatus: (g) => (g >= 12 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Human uphill muscle efficiency plateaus at ~24.3%, turning 75%–82% of gross energy directly into internal body heat (520–984 W at 20%).`,
@@ -205,6 +223,8 @@ const BODY_PARTS = [
   {
     id: 'spine_core',
     name: 'Spine, Core & Pelvic Floor',
+    shortName: 'Spine & Core',
+    labelSide: 'right',
     cx: 120, cy: 145,
     getStatus: (g) => (g >= 15 ? 'amber' : 'green'),
     mechanics: (g) => `Mild forward trunk hinge engages lumbar paravertebrals and obliques; thoracic axial rotation increases to counter-rotate against leg drive. Pelvic floor avoids running impact.`,
@@ -215,6 +235,8 @@ const BODY_PARTS = [
   {
     id: 'hips_glutes',
     name: 'Hips & Glutes',
+    shortName: 'Hips',
+    labelSide: 'left',
     cx: 120, cy: 188,
     getStatus: (g) => (g >= 15 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Hip flexion more than doubles at foot strike (18°→42°+ by +8°). Gluteus maximus power surges +140% to +175% at +9° to haul the torso upward.`,
@@ -225,6 +247,8 @@ const BODY_PARTS = [
   {
     id: 'thighs',
     name: 'Thighs (Quads & Hamstrings)',
+    shortName: 'Thighs',
+    labelSide: 'left',
     cx: 96, cy: 235,
     getStatus: (g) => (g >= 10 ? 'amber' : 'green'),
     mechanics: (g) => `Hamstring power surges +200% to +230% while vastus lateralis/medialis stay active longer through stance to extend the flexed knee.`,
@@ -235,6 +259,8 @@ const BODY_PARTS = [
   {
     id: 'knees',
     name: 'Knees (Medial & Patellofemoral)',
+    shortName: 'Knees',
+    labelSide: 'right',
     cx: 144, cy: 278,
     getStatus: (g) => (g >= 15 ? 'amber' : 'green'),
     mechanics: (g) => `Foot impact shock drops 53%–59% vs isocaloric jogging and medial knee abduction torque (KAM) drops 32%–43% by 20%. However, deeper stance flexion raises patellar tendon load (+0.37 BW at +8°).`,
@@ -245,6 +271,8 @@ const BODY_PARTS = [
   {
     id: 'calves_shins',
     name: 'Calves & Shins',
+    shortName: 'Calves',
+    labelSide: 'left',
     cx: 96, cy: 330,
     getStatus: (g) => (g >= 12 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Soleus trunk power surges +300% and accounts for the largest share of uphill energy cost alongside vastus lateralis. Shin (tibialis anterior) braking stays lower than jogging.`,
@@ -255,6 +283,8 @@ const BODY_PARTS = [
   {
     id: 'achilles',
     name: 'Achilles Tendon',
+    shortName: 'Achilles',
+    labelSide: 'right',
     cx: 144, cy: 368,
     getStatus: (g) => (g >= 10 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Deep repetitive ankle dorsiflexion drives peak Achilles tension to ~4.0× BW (+43% vs flat at 20% grade) and compresses the insertional heel attachment.`,
@@ -265,6 +295,8 @@ const BODY_PARTS = [
   {
     id: 'foot_arch',
     name: 'Foot Arch, Plantar Fascia & Hallux',
+    shortName: 'Foot & Arch',
+    labelSide: 'right',
     cx: 120, cy: 398,
     getStatus: (g) => (g >= 12 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Heel pressure drops (~27%) while load shifts to the lateral arch and forefoot. Midtarsal work rises +21% and the plantar fascia undergoes strong windlass stretch.`,
@@ -287,10 +319,10 @@ const FUTURE_GOAL_PRESETS = [
   {
     id: 'steep_20',
     title: '20% Steep Climb Mastery',
-    subtitle: '1 km @ 5.4 km/h (~11.1 min)',
+    subtitle: '1 km @ 5.4 km/h (~11 min, ↑196 m)',
     incline: 20,
     speed: 5.4,
-    duration: 12,
+    duration: 11,
     frequency: 3,
     minWeeks: 12,
     category: 'Peak Performance',
@@ -505,14 +537,37 @@ function loadStorage(key, fallback) {
   }
 }
 
+function getCappedSliderStyle(value, maxCap, noTreadmill, darkMode) {
+  const safePct = noTreadmill ? 0 : Math.min(100, Math.max(0, (maxCap / 25) * 100));
+  const valPct = Math.min(100, Math.max(0, (value / 25) * 100));
+  const safeTrack = darkMode ? '#334155' : '#cbd5e1';
+  const fillColor = noTreadmill || value > maxCap ? '#f43f5e' : '#4f46e5';
+  const unsafeTint = darkMode ? 'rgba(244,63,94,0.38)' : 'rgba(244,63,94,0.28)';
+
+  if (safePct >= 100) {
+    return { background: `linear-gradient(to right, ${fillColor} ${valPct}%, ${safeTrack} ${valPct}%)` };
+  }
+  if (valPct <= safePct) {
+    return {
+      background: `linear-gradient(to right, ${fillColor} 0%, ${fillColor} ${valPct}%, ${safeTrack} ${valPct}%, ${safeTrack} ${safePct}%, ${unsafeTint} ${safePct}%, ${unsafeTint} 100%)`
+    };
+  }
+  return {
+    background: `linear-gradient(to right, #4f46e5 0%, #4f46e5 ${safePct}%, #f43f5e ${safePct}%, #f43f5e ${valPct}%, ${unsafeTint} ${valPct}%, ${unsafeTint} 100%)`
+  };
+}
+
 // ============================================================================
 // MAIN APPLICATION COMPONENT
 // ============================================================================
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(() => loadStorage('inclineiq_dark', false));
+  const [unitSystem, setUnitSystem] = useState(() => loadStorage('inclineiq_unit', 'metric')); // 'metric' | 'imperial'
   const [activeTab, setActiveTab] = useState('screening');
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showGuidedWalk, setShowGuidedWalk] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(() => !loadStorage('inclineiq_welcome_dismissed', false));
 
   // Module 1: Screening State
   const [habitualActive, setHabitualActive] = useState(() => loadStorage('inclineiq_active', true));
@@ -525,7 +580,6 @@ export default function App() {
   const [age, setAge] = useState(() => loadStorage('inclineiq_age', 35));
   const [sex, setSex] = useState(() => loadStorage('inclineiq_sex', 'male'));
   const [weightKg, setWeightKg] = useState(() => loadStorage('inclineiq_weight', 70));
-  const [weightUnit, setWeightUnit] = useState('kg');
   const [fitnessTierId, setFitnessTierId] = useState(() => loadStorage('inclineiq_tier', 'tier4'));
   const [customVO2, setCustomVO2] = useState(() => loadStorage('inclineiq_custom_vo2', ''));
   const [inclinePct, setInclinePct] = useState(() => loadStorage('inclineiq_incline', 10));
@@ -544,9 +598,9 @@ export default function App() {
   const [readiness, setReadiness] = useState(() =>
     loadStorage('inclineiq_readiness', {
       wbltCm: 10.5,
-      slhrLeft: 24,
+      slhrLeft: 25,
       slhrRight: 25,
-      cstReps: 18,
+      cstReps: 22,
       slsSec: 25,
       tugSec: 7.5,
       archPainFree: true,
@@ -554,28 +608,51 @@ export default function App() {
     })
   );
 
-  // Module 5: Daily Traffic-Light State
+  // Module 5: Daily Traffic-Light & Workout Logger State
   const [tlMorning, setTlMorning] = useState('none'); // 'none' | 'mild' | 'severe'
   const [tlPain, setTlPain] = useState(0); // 0-10
   const [tlSystemic, setTlSystemic] = useState('good'); // 'good' | 'tired' | 'redflag'
   const [trafficLogs, setTrafficLogs] = useState(() => loadStorage('inclineiq_logs', []));
+  const [workoutLogs, setWorkoutLogs] = useState(() => loadStorage('inclineiq_workouts', []));
+  const [manualDuration, setManualDuration] = useState(20);
 
   // Module 6: Reference Hub State
-  const [refTab, setRefTab] = useState('met'); // 'met' | 'fitness' | 'age' | 'conditions'
+  const [refTab, setRefTab] = useState('met'); // 'met' | 'fitness' | 'age' | 'conditions' | 'myokines'
   const [refSearch, setRefSearch] = useState('');
 
   // Future Goal Planner State
   const [goalPresetId, setGoalPresetId] = useState(() => loadStorage('inclineiq_goal_preset', 'steep_20'));
   const [goalIncline, setGoalIncline] = useState(() => loadStorage('inclineiq_goal_incline', 20));
   const [goalSpeed, setGoalSpeed] = useState(() => loadStorage('inclineiq_goal_speed', 5.4));
-  const [goalDuration, setGoalDuration] = useState(() => loadStorage('inclineiq_goal_duration', 12));
+  const [goalDuration, setGoalDuration] = useState(() => loadStorage('inclineiq_goal_duration', 11));
   const [goalFrequency, setGoalFrequency] = useState(() => loadStorage('inclineiq_goal_freq', 3));
   const [completedMilestones, setCompletedMilestones] = useState(() => loadStorage('inclineiq_goal_milestones', []));
+
+  // Sync Tailwind v4 class-based dark mode on <html>
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  // Scroll cleanly to top when switching tabs
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [activeTab]);
+
+  // Close Print Summary modal with Escape
+  useEffect(() => {
+    if (!showPrintModal) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setShowPrintModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showPrintModal]);
 
   // Persist to localStorage
   useEffect(() => {
     try {
       localStorage.setItem('inclineiq_dark', JSON.stringify(darkMode));
+      localStorage.setItem('inclineiq_unit', JSON.stringify(unitSystem));
       localStorage.setItem('inclineiq_active', JSON.stringify(habitualActive));
       localStorage.setItem('inclineiq_disease', JSON.stringify(knownDisease));
       localStorage.setItem('inclineiq_symptoms', JSON.stringify(selectedSymptoms));
@@ -590,21 +667,87 @@ export default function App() {
       localStorage.setItem('inclineiq_speed', JSON.stringify(speedKmh));
       localStorage.setItem('inclineiq_readiness', JSON.stringify(readiness));
       localStorage.setItem('inclineiq_logs', JSON.stringify(trafficLogs));
+      localStorage.setItem('inclineiq_workouts', JSON.stringify(workoutLogs));
       localStorage.setItem('inclineiq_goal_preset', JSON.stringify(goalPresetId));
       localStorage.setItem('inclineiq_goal_incline', JSON.stringify(goalIncline));
       localStorage.setItem('inclineiq_goal_speed', JSON.stringify(goalSpeed));
       localStorage.setItem('inclineiq_goal_duration', JSON.stringify(goalDuration));
       localStorage.setItem('inclineiq_goal_freq', JSON.stringify(goalFrequency));
       localStorage.setItem('inclineiq_goal_milestones', JSON.stringify(completedMilestones));
+      localStorage.setItem('inclineiq_welcome_dismissed', JSON.stringify(!showWelcome));
     } catch {
       // Ignore storage quota errors
     }
   }, [
-    darkMode, habitualActive, knownDisease, selectedSymptoms, selectedMeds,
+    darkMode, unitSystem, habitualActive, knownDisease, selectedSymptoms, selectedMeds,
     selectedConditions, age, sex, weightKg, fitnessTierId, customVO2,
-    inclinePct, speedKmh, readiness, trafficLogs,
-    goalPresetId, goalIncline, goalSpeed, goalDuration, goalFrequency, completedMilestones
+    inclinePct, speedKmh, readiness, trafficLogs, workoutLogs,
+    goalPresetId, goalIncline, goalSpeed, goalDuration, goalFrequency,
+    completedMilestones, showWelcome
   ]);
+
+  // Unit formatting helpers
+  const fmtWeight = (kg) => unitSystem === 'imperial' ? `${Math.round(kg * 2.20462)} lbs` : `${kg} kg`;
+  const fmtSpeed = (kmh) => unitSystem === 'imperial' ? `${(kmh * 0.621371).toFixed(1)} mph` : `${kmh.toFixed(1)} km/h`;
+  const fmtRise = (m) => unitSystem === 'imperial' ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
+
+  const handleApplyPersona = (persona) => {
+    const d = persona.data;
+    setAge(d.age);
+    setSex(d.sex);
+    setWeightKg(d.weightKg);
+    setHabitualActive(d.habitualActive);
+    setKnownDisease(d.knownDisease);
+    setSelectedSymptoms(d.selectedSymptoms);
+    setSelectedMeds(d.selectedMeds);
+    setSelectedConditions(d.selectedConditions);
+    setFitnessTierId(d.fitnessTierId);
+    setCustomVO2(d.customVO2);
+    setInclinePct(d.inclinePct);
+    setSpeedKmh(d.speedKmh);
+    setReadiness(d.readiness);
+    setShowWelcome(false);
+    setActiveTab('analyzer');
+  };
+
+  const handleResetAllData = () => {
+    if (!window.confirm('Reset all saved profile data, check-ins, workouts, and goal progress?')) return;
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith('inclineiq_')) localStorage.removeItem(k);
+    });
+    setHabitualActive(true);
+    setKnownDisease(false);
+    setSelectedSymptoms([]);
+    setSelectedMeds([]);
+    setSelectedConditions(['healthy']);
+    setAge(35);
+    setSex('male');
+    setWeightKg(70);
+    setFitnessTierId('tier4');
+    setCustomVO2('');
+    setInclinePct(10);
+    setSpeedKmh(4.5);
+    setHandrailLeaning(false);
+    setReadiness({ wbltCm: 10.5, slhrLeft: 25, slhrRight: 25, cstReps: 22, slsSec: 25, tugSec: 7.5, archPainFree: true, zeroMorningHeelPain: true });
+    setTrafficLogs([]);
+    setWorkoutLogs([]);
+    setGoalPresetId('steep_20');
+    setGoalIncline(20);
+    setGoalSpeed(5.4);
+    setGoalDuration(11);
+    setGoalFrequency(3);
+    setCompletedMilestones([]);
+    setShowWelcome(false);
+  };
+
+  const handleLogWorkout = (entry) => {
+    const newItem = {
+      id: Date.now(),
+      date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      ...entry
+    };
+    setWorkoutLogs((prev) => [newItem, ...prev].slice(0, 50));
+  };
 
   // ==========================================================================
   // DERIVED CLINICAL LOGIC & CAPS
@@ -1105,63 +1248,105 @@ export default function App() {
   const mutedText = darkMode ? 'text-slate-400' : 'text-slate-500';
 
   const navItems = [
-    { id: 'screening', label: '1. Safety Gate', icon: ShieldAlert },
-    { id: 'analyzer', label: '2. Incline Analyzer', icon: Sliders },
-    { id: 'goals', label: '3. Future Goal', icon: Target },
-    { id: 'explorer', label: '4. Body Explorer', icon: Activity },
-    { id: 'readiness', label: '5. Self-Tests', icon: CheckCircle2 },
-    { id: 'progression', label: '6. 16-Wk & Daily', icon: TrendingUp },
-    { id: 'reference', label: '7. Clinical Hub', icon: BookOpen }
+    { id: 'screening', label: '1. Safety Gate', short: 'Safety', icon: ShieldAlert },
+    { id: 'analyzer', label: '2. Incline Analyzer', short: 'Analyzer', icon: Sliders },
+    { id: 'goals', label: '3. Future Goal', short: 'Goals', icon: Target },
+    { id: 'explorer', label: '4. Body Explorer', short: 'Body', icon: Activity },
+    { id: 'readiness', label: '5. Self-Tests', short: 'Tests', icon: CheckCircle2 },
+    { id: 'progression', label: '6. 16-Wk & Daily', short: 'Daily', icon: TrendingUp },
+    { id: 'reference', label: '7. Clinical Hub', short: 'Hub', icon: BookOpen }
   ];
 
   const selectedBodyPart = BODY_PARTS.find((p) => p.id === selectedPartId) || BODY_PARTS[0];
 
+  const totalLoggedRiseM = workoutLogs.reduce((acc, w) => acc + (w.verticalM || 0), 0);
+  const totalLoggedKcal = workoutLogs.reduce((acc, w) => acc + (w.kcal || 0), 0);
+  const nextLandmark =
+    CLIMB_LANDMARKS.find((l) => totalLoggedRiseM < l.meters) ||
+    CLIMB_LANDMARKS[CLIMB_LANDMARKS.length - 1];
+  const landmarkPct = Math.min(100, (totalLoggedRiseM / nextLandmark.meters) * 100);
+
   return (
-    <div className={`min-h-screen transition-colors duration-200 ${bgPage} pb-24`}>
+    <div className={`min-h-screen transition-colors duration-200 ${bgPage} pb-20 md:pb-8`}>
       {/* ====================================================================
           TOP HEADER & NAVIGATION
          ==================================================================== */}
-      <header className={`sticky top-0 z-30 backdrop-blur-md border-b ${darkMode ? 'bg-slate-950/85 border-slate-800' : 'bg-white/85 border-slate-200'}`}>
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-md">
-              <TrendingUp className="w-5 h-5" />
+      <header className={`sticky top-0 z-30 backdrop-blur-md border-b ${darkMode ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-200'}`}>
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-md shrink-0">
+              <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight leading-tight flex items-center gap-2">
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight leading-tight flex items-center gap-1.5 truncate">
                 InclineIQ
-                <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-500">
+                <span className="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                   Clinical Edition
                 </span>
               </h1>
-              <p className={`text-xs ${mutedText}`}>Incline Treadmill Walking Analyzer & Evidence Guide</p>
+              <p className={`hidden sm:block text-xs truncate ${mutedText}`}>Incline Treadmill Walking Analyzer &amp; Evidence Guide</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Active Cap Indicator */}
-            <div className={`hidden sm:flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border ${
-              clinicalCap.noTreadmill || clinicalCap.maxCap === 0
-                ? 'bg-rose-500/15 text-rose-500 border-rose-500/30'
-                : clinicalCap.maxCap < 25
-                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-            }`}>
-              <Lock className="w-3.5 h-3.5" />
-              {clinicalCap.noTreadmill ? 'No Treadmill' : `Safe Cap: ≤${clinicalCap.maxCap}%`}
-            </div>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Active Cap Indicator — ALWAYS visible on mobile & desktop for safety */}
+            <button
+              onClick={() => setActiveTab('screening')}
+              title="View active clinical safety cap"
+              className={`flex items-center gap-1 text-[11px] sm:text-xs font-semibold px-2.5 py-1.5 rounded-full border cursor-pointer transition whitespace-nowrap ${
+                clinicalCap.noTreadmill || clinicalCap.maxCap === 0
+                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                  : clinicalCap.maxCap < 25
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+              }`}
+            >
+              <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="hidden sm:inline">{clinicalCap.noTreadmill ? 'No Treadmill' : `Safe Cap: ≤${clinicalCap.maxCap}%`}</span>
+              <span className="sm:hidden">{clinicalCap.noTreadmill ? 'Lock' : `≤${clinicalCap.maxCap}%`}</span>
+            </button>
+
+            {/* Global Metric / Imperial Toggle */}
+            <button
+              onClick={() => setUnitSystem((u) => (u === 'metric' ? 'imperial' : 'metric'))}
+              aria-label={`Switch units (currently ${unitSystem})`}
+              title="Toggle Metric (kg/km/m) / Imperial (lbs/mph/ft)"
+              className={`text-[11px] font-bold px-2 py-1.5 rounded-xl border transition cursor-pointer ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              {unitSystem === 'metric' ? 'km/kg' : 'mi/lb'}
+            </button>
 
             <button
               onClick={() => setShowPrintModal(true)}
-              className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer"
+              aria-label="Print or Export Summary"
+              title="Print / Export Personal Summary"
+              className="flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span className="hidden sm:inline">Print / Export Summary</span>
+              <span className="hidden lg:inline">Print / Export Summary</span>
+            </button>
+
+            <button
+              onClick={handleResetAllData}
+              aria-label="Reset all saved data"
+              title="Reset all saved data"
+              className={`hidden sm:flex p-2 rounded-xl border transition cursor-pointer ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-300 hover:text-rose-400 hover:border-rose-500/40'
+                  : 'bg-slate-100 border-slate-200 text-slate-600 hover:text-rose-600 hover:border-rose-300'
+              }`}
+            >
+              <RotateCcw className="w-4 h-4" />
             </button>
 
             <button
               onClick={() => setDarkMode(!darkMode)}
               aria-label="Toggle Theme"
+              title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               className={`p-2 rounded-xl border transition cursor-pointer ${darkMode ? 'bg-slate-800 border-slate-700 text-amber-400' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -1169,8 +1354,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Module Navigation Tabs */}
-        <div className="max-w-7xl mx-auto px-4 pb-2 overflow-x-auto">
+        {/* Desktop Module Navigation Tabs */}
+        <div className="hidden md:block max-w-7xl mx-auto px-4 pb-2 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1.5 min-w-max">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -1199,7 +1384,53 @@ export default function App() {
       {/* ====================================================================
           MAIN CONTENT CONTAINER
          ==================================================================== */}
-      <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-5 sm:space-y-6">
+        {/* Skippable First-Visit Quick Start & Demo Personas */}
+        {showWelcome && (
+          <section className={`rounded-2xl p-4 sm:p-5 border flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 ${
+            darkMode
+              ? 'bg-indigo-950/35 border-indigo-500/30'
+              : 'bg-indigo-50/80 border-indigo-200'
+          }`}>
+            <div className="space-y-1 flex-1">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <h2 className="font-bold text-sm">Quick Start: Screen First, Analyze, or Try a Demo Persona</h2>
+              </div>
+              <p className={`text-xs leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                Complete <strong>1. Safety Gate</strong> for your personalized incline cap, jump into <strong>2. Incline Analyzer</strong> with the live Guided Walk Timer, or preview how clinical caps adapt with a one-click sample profile:
+              </p>
+              <div className="flex flex-wrap gap-1.5 pt-1.5">
+                {DEMO_PERSONAS.map((persona) => (
+                  <button
+                    key={persona.id}
+                    onClick={() => handleApplyPersona(persona)}
+                    className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
+                      darkMode
+                        ? 'bg-slate-900/80 border-slate-700 hover:border-indigo-400 text-slate-200'
+                        : 'bg-white border-indigo-200 hover:border-indigo-400 text-slate-800'
+                    }`}
+                  >
+                    <Users className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                    <span>{persona.label}</span>
+                    <span className={`hidden sm:inline font-normal ${mutedText}`}>• {persona.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              onClick={() => setShowWelcome(false)}
+              aria-label="Dismiss welcome banner"
+              className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer transition ${
+                darkMode
+                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                  : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+              }`}
+            >
+              <X className="w-3.5 h-3.5" /> Skip
+            </button>
+          </section>
+        )}
 
         {/* ==================================================================
             MODULE 1: SAFETY & MEDICATION PRE-SCREENING GATE
@@ -1470,18 +1701,18 @@ export default function App() {
               <div className="lg:col-span-5 space-y-5">
                 {/* Profile Card */}
                 <section className={`rounded-2xl p-5 space-y-4 ${cardCls}`}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <User className="w-5 h-5 text-indigo-500" />
-                      <h3 className="font-bold text-base">Your Physiological Profile</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <User className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                      <h3 className="font-bold text-base truncate">Your Physiological Profile</h3>
                     </div>
                     <button
                       onClick={() => {
                         setCustomVO2(String(friendMedianVO2));
                       }}
-                      className="text-[11px] font-semibold text-indigo-500 hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      Use FRIEND Median ({friendMedianVO2})
+                      Use FRIEND ({friendMedianVO2})
                     </button>
                   </div>
 
@@ -1490,7 +1721,7 @@ export default function App() {
                     <div>
                       <label className="text-xs font-semibold flex justify-between mb-1">
                         <span>Age</span>
-                        <span className="text-indigo-500 font-bold">{age} yrs</span>
+                        <span className="text-indigo-600 dark:text-indigo-400 font-bold">{age} yrs</span>
                       </label>
                       <input
                         type="range"
@@ -1524,14 +1755,14 @@ export default function App() {
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-xs font-semibold">Body Weight</label>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-indigo-500">
-                          {weightUnit === 'kg' ? `${weightKg} kg` : `${Math.round(weightKg * 2.20462)} lbs`}
+                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                          {fmtWeight(weightKg)}
                         </span>
                         <button
-                          onClick={() => setWeightUnit(weightUnit === 'kg' ? 'lbs' : 'kg')}
+                          onClick={() => setUnitSystem(unitSystem === 'metric' ? 'imperial' : 'metric')}
                           className={`text-[10px] px-2 py-0.5 rounded border cursor-pointer ${darkMode ? 'border-slate-700 bg-slate-800' : 'border-slate-300 bg-slate-100'}`}
                         >
-                          Switch to {weightUnit === 'kg' ? 'lbs' : 'kg'}
+                          Use {unitSystem === 'metric' ? 'lbs/mph' : 'kg/km'}
                         </button>
                       </div>
                     </div>
@@ -1584,50 +1815,77 @@ export default function App() {
 
                 {/* Treadmill Simulator Controls */}
                 <section className={`rounded-2xl p-5 space-y-4 ${cardCls}`}>
-                  <div className="flex items-center gap-2">
-                    <Sliders className="w-5 h-5 text-indigo-500" />
-                    <h3 className="font-bold text-base">Live Treadmill Simulator</h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sliders className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                      <h3 className="font-bold text-base">Live Treadmill Simulator</h3>
+                    </div>
+                    <button
+                      onClick={() => setShowGuidedWalk(true)}
+                      disabled={clinicalCap.noTreadmill}
+                      className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl transition ${
+                        clinicalCap.noTreadmill
+                          ? 'bg-slate-500/20 text-slate-400 cursor-not-allowed'
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm cursor-pointer'
+                      }`}
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      Guided Walk
+                    </button>
                   </div>
+
+                  {/* Live Tilting Treadmill Ramp SVG */}
+                  <TreadmillRampPreview
+                    inclinePct={inclinePct}
+                    angleDeg={bio.angleDeg}
+                    speedKmh={speedKmh}
+                    maxCap={clinicalCap.maxCap}
+                    noTreadmill={clinicalCap.noTreadmill}
+                    darkMode={darkMode}
+                    unitSystem={unitSystem}
+                  />
 
                   {/* Quick Presets */}
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       onClick={() => { setInclinePct(prescription.startLow); setSpeedKmh(prescription.recSpeed || 3.5); }}
-                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 cursor-pointer"
+                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25 cursor-pointer"
                     >
                       My Safe Start
                     </button>
                     <button
                       onClick={() => { setInclinePct(goalAnalysis.safeTargetIncline); setSpeedKmh(goalSpeed); setTargetMode('duration'); setTargetDurationMin(goalDuration); }}
-                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-400 hover:bg-purple-500/25 cursor-pointer"
+                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/25 cursor-pointer"
                     >
                       My Future Goal ({goalAnalysis.safeTargetIncline}%)
                     </button>
                     <button
                       onClick={() => { setInclinePct(12); setSpeedKmh(4.8); setTargetMode('duration'); setTargetDurationMin(30); }}
-                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/25 cursor-pointer"
+                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
                     >
-                      12-3-30 (12% @ 4.8)
+                      12-3-30 (12% @ {fmtSpeed(4.8)})
                     </button>
                     <button
                       onClick={() => { setInclinePct(20); setSpeedKmh(5.4); setTargetMode('distance'); setTargetDistanceKm(1); }}
-                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-400 hover:bg-rose-500/25 cursor-pointer"
                     >
-                      20% Climb (5.4 km/h)
+                      20% Climb ({fmtSpeed(5.4)})
                     </button>
                     <button
                       onClick={() => { setInclinePct(10); setSpeedKmh(3.0); }}
-                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 hover:bg-sky-500/25 cursor-pointer"
+                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25 cursor-pointer"
                     >
-                      Knee OA Slow (10% @ 3.0)
+                      Knee OA Slow (10% @ {fmtSpeed(3.0)})
                     </button>
                   </div>
 
-                  {/* Incline Slider */}
+                  {/* Incline Slider with red-shaded unsafe track */}
                   <div>
-                    <div className="flex justify-between text-xs font-semibold mb-1">
+                    <div className="flex justify-between text-xs font-semibold mb-1.5">
                       <span>Treadmill Incline</span>
-                      <span className="text-indigo-500 font-bold">{inclinePct.toFixed(1)}% ({bio.angleDeg.toFixed(1)}°)</span>
+                      <span className={`font-bold ${clinicalCap.noTreadmill || inclinePct > clinicalCap.maxCap ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                        {inclinePct.toFixed(1)}% ({bio.angleDeg.toFixed(1)}°)
+                      </span>
                     </div>
                     <input
                       type="range"
@@ -1636,16 +1894,27 @@ export default function App() {
                       step={0.5}
                       value={inclinePct}
                       onChange={(e) => setInclinePct(Number(e.target.value))}
-                      className="w-full accent-indigo-600"
+                      style={getCappedSliderStyle(inclinePct, clinicalCap.maxCap, clinicalCap.noTreadmill, darkMode)}
+                      className="w-full incline-slider"
+                      aria-label="Treadmill incline percentage"
                     />
+                    <div className="flex justify-between text-[10px] mt-1 opacity-75">
+                      <span>0%</span>
+                      {clinicalCap.maxCap < 25 && (
+                        <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                          Red zone &gt; {clinicalCap.noTreadmill ? '0%' : `${clinicalCap.maxCap}%`} (capped)
+                        </span>
+                      )}
+                      <span>25%</span>
+                    </div>
                   </div>
 
                   {/* Speed Slider */}
                   <div>
                     <div className="flex justify-between text-xs font-semibold mb-1">
                       <span>Walking Speed</span>
-                      <span className="text-indigo-500 font-bold">
-                        {speedKmh.toFixed(1)} km/h ({(speedKmh * 0.621371).toFixed(1)} mph)
+                      <span className="text-indigo-600 dark:text-indigo-400 font-bold">
+                        {fmtSpeed(speedKmh)} <span className={`font-normal ${mutedText}`}>({unitSystem === 'metric' ? `${(speedKmh * 0.621371).toFixed(1)} mph` : `${speedKmh.toFixed(1)} km/h`})</span>
                       </span>
                     </div>
                     <input
@@ -1712,7 +1981,7 @@ export default function App() {
                       </button>
                     </div>
                     {handrailLeaning && (
-                      <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1.5">
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1.5">
                         Leaning backward on handrails cuts calorie burn by ~32% (from {bio.rawKcalPerMin.toFixed(1)} to {bio.kcalPerMin.toFixed(1)} kcal/min) and blunts frontoparietal brain engagement. Lower incline or speed instead.
                       </p>
                     )}
@@ -1743,8 +2012,8 @@ export default function App() {
                     </div>
                     <div className={`p-3 rounded-xl ${subCardCls}`}>
                       <p className={`text-[11px] ${mutedText}`}>Target Speed</p>
-                      <p className="text-lg font-extrabold text-indigo-500">
-                        {prescription.recSpeed > 0 ? `${prescription.recSpeed} km/h` : 'N/A'}
+                      <p className="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">
+                        {prescription.recSpeed > 0 ? fmtSpeed(prescription.recSpeed) : 'N/A'}
                       </p>
                     </div>
                     <div className={`p-3 rounded-xl ${subCardCls}`}>
@@ -1762,15 +2031,24 @@ export default function App() {
                   <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs">
                       <span className={mutedText}>Active Future Goal: </span>
-                      <strong className="text-indigo-500">{goalPreset.title} ({goalAnalysis.safeTargetIncline}% @ {goalSpeed.toFixed(1)} km/h)</strong>
+                      <strong className="text-indigo-600 dark:text-indigo-400">{goalPreset.title} ({goalAnalysis.safeTargetIncline}% @ {fmtSpeed(goalSpeed)})</strong>
                       <span className={mutedText}> — Est. {goalAnalysis.estimatedWeeks} wks</span>
                     </p>
-                    <button
-                      onClick={() => setActiveTab('goals')}
-                      className="text-xs font-semibold text-indigo-500 hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      Open Future Goal Plan <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => setShowGuidedWalk(true)}
+                        disabled={clinicalCap.noTreadmill}
+                        className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" /> Start Walk Timer
+                      </button>
+                      <button
+                        onClick={() => setActiveTab('goals')}
+                        className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        Goal Plan <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </section>
 
@@ -1778,7 +2056,7 @@ export default function App() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className={`rounded-2xl p-4 ${cardCls}`}>
                     <p className={`text-[11px] font-semibold ${mutedText}`}>ACSM / Minetti METs</p>
-                    <p className="text-xl font-extrabold text-indigo-500 mt-1">{bio.acsmMETs.toFixed(1)}</p>
+                    <p className="text-xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">{bio.acsmMETs.toFixed(1)}</p>
                     <p className={`text-[11px] ${mutedText}`}>Minetti: {bio.minettiMETs.toFixed(1)} METs</p>
                   </div>
                   <div className={`rounded-2xl p-4 ${cardCls}`}>
@@ -1789,10 +2067,10 @@ export default function App() {
                     <p className={`text-[11px] ${mutedText}`}>VO2: {bio.acsmVO2.toFixed(1)} mL/kg/min</p>
                   </div>
                   <div className={`rounded-2xl p-4 ${cardCls}`}>
-                    <p className={`text-[11px] font-semibold ${mutedText}`}>Session Burn & Climb</p>
+                    <p className={`text-[11px] font-semibold ${mutedText}`}>Session Burn &amp; Climb</p>
                     <p className="text-xl font-extrabold text-orange-500 mt-1">{Math.round(sessionMetrics.totalKcal)} kcal</p>
                     <p className={`text-[11px] ${mutedText}`}>
-                      {sessionMetrics.durationMin.toFixed(1)} min • ↑{Math.round(sessionMetrics.totalRiseM)} m
+                      {sessionMetrics.durationMin.toFixed(1)} min • ↑{fmtRise(sessionMetrics.totalRiseM)}
                     </p>
                   </div>
                   <div className={`rounded-2xl p-4 ${cardCls} ${bio.internalHeatW >= 450 ? 'border-rose-500/50 bg-rose-500/5' : ''}`}>
@@ -1820,7 +2098,7 @@ export default function App() {
                 <section className={`rounded-2xl p-5 ${cardCls}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
-                      <h4 className="font-bold text-sm">VO2 Demand Curve (0%–25% at {speedKmh.toFixed(1)} km/h)</h4>
+                      <h4 className="font-bold text-sm">VO2 Demand Curve (0%–25% at {fmtSpeed(speedKmh)})</h4>
                       <p className={`text-[11px] ${mutedText}`}>
                         Shaded green band = Your Moderate Zone (40%–59% VO2R) • Red dashed line = Your VO2max Ceiling ({userVO2max.toFixed(1)})
                       </p>
@@ -1832,6 +2110,7 @@ export default function App() {
                         <CartesianGrid strokeDasharray="3 3" stroke={darkMode ? '#334155' : '#e2e8f0'} />
                         <XAxis
                           dataKey="grade"
+                          ticks={[0, 5, 10, 15, 20, 25]}
                           tickFormatter={(v) => `${v}%`}
                           stroke={darkMode ? '#94a3b8' : '#64748b'}
                           fontSize={11}
@@ -1857,7 +2136,7 @@ export default function App() {
                           stroke="#ef4444"
                           strokeDasharray="5 5"
                           strokeWidth={2}
-                          label={{ value: 'Your VO2max', position: 'insideTopRight', fill: '#ef4444', fontSize: 11 }}
+                          label={{ value: 'Your VO2max', position: 'insideBottomRight', fill: '#ef4444', fontSize: 10.5, fontWeight: 700, dy: -2 }}
                         />
                         <ReferenceLine x={inclinePct} stroke="#6366f1" strokeWidth={2} />
                         <Line type="monotone" dataKey="acsmVO2" name="ACSM Clinical VO2" stroke="#6366f1" strokeWidth={2.5} dot={false} />
@@ -1992,11 +2271,15 @@ export default function App() {
                       setGoalPresetId('custom');
                       setGoalIncline(Number(e.target.value));
                     }}
-                    className="w-full accent-indigo-600"
+                    style={getCappedSliderStyle(goalIncline, clinicalCap.maxCap, clinicalCap.noTreadmill, darkMode)}
+                    className="w-full incline-slider"
+                    aria-label="Target future incline percentage"
                   />
-                  <div className="flex justify-between text-[10px] opacity-70 mt-0.5">
+                  <div className="flex justify-between text-[10px] opacity-75 mt-1">
                     <span>Start: {goalAnalysis.startIncline}%</span>
-                    <span>Clinical Cap: ≤{clinicalCap.maxCap}%</span>
+                    <span className={goalIncline > clinicalCap.maxCap || clinicalCap.noTreadmill ? 'text-rose-600 dark:text-rose-400 font-semibold' : ''}>
+                      Clinical Cap: ≤{clinicalCap.noTreadmill ? '0%' : `${clinicalCap.maxCap}%`}
+                    </span>
                   </div>
                 </div>
 
@@ -2327,42 +2610,76 @@ export default function App() {
             MODULE 4: INTERACTIVE BODY-PART IMPACT & BENEFITS EXPLORER
            ================================================================== */}
         {activeTab === 'explorer' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Incline Selector Bar */}
-            <section className={`rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${cardCls}`}>
-              <div>
+            <section className={`rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 ${cardCls}`}>
+              <div className="space-y-0.5">
                 <h2 className="font-bold text-base">Interactive Anatomical Impact Explorer</h2>
-                <p className={`text-xs ${mutedText}`}>Slide the incline grade and click any pulsing body node to inspect mechanical benefits and risks.</p>
+                <p className={`text-xs ${mutedText}`}>Drag the grade slider or pick a preset, then click any labeled body node or pill to inspect benefits and risks.</p>
               </div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {[0, 5, 10, 12, 15, 20].map((g) => (
-                  <button
-                    key={g}
-                    onClick={() => setExplorerGrade(g)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                      explorerGrade === g
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : darkMode
-                        ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {g}%
-                  </button>
-                ))}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
+                <div className="flex items-center gap-2.5 min-w-[190px]">
+                  <input
+                    type="range"
+                    min={0}
+                    max={20}
+                    step={1}
+                    value={explorerGrade}
+                    onChange={(e) => setExplorerGrade(Number(e.target.value))}
+                    aria-label="Incline grade percentage"
+                    className="flex-1 accent-indigo-600 cursor-pointer"
+                  />
+                  <span className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 w-10 text-right tabular-nums">{explorerGrade}%</span>
+                </div>
+                <div className="flex items-center gap-1 flex-wrap">
+                  {[0, 5, 10, 12, 15, 20].map((g) => (
+                    <button
+                      key={g}
+                      onClick={() => setExplorerGrade(g)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        explorerGrade === g
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : darkMode
+                          ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {g}%
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* SVG Human Body Figure */}
-              <section className={`lg:col-span-5 rounded-2xl p-5 flex flex-col items-center justify-center ${cardCls}`}>
-                <div className="flex items-center gap-4 text-[11px] font-semibold mb-3">
-                  <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Protected / Offloaded</span>
+              <section className={`lg:col-span-5 rounded-2xl p-4 sm:p-5 flex flex-col items-center ${cardCls}`}>
+                {/* Quick Region Pills placed cleanly above figure so always above the fold */}
+                <div className="flex flex-wrap justify-center gap-1.5 mb-3">
+                  {BODY_PARTS.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => setSelectedPartId(p.id)}
+                      className={`text-[10px] font-semibold px-2.5 py-1 rounded-full transition cursor-pointer ${
+                        selectedPartId === p.id
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : darkMode
+                          ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {p.shortName}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-semibold mb-2">
+                  <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Protected</span>
                   <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> High Benefit</span>
                   <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> High Strain</span>
                 </div>
 
-                <svg viewBox="0 0 240 430" className="w-full max-w-[260px] h-auto select-none">
+                <svg viewBox="-64 0 368 424" className="w-full max-w-[340px] h-auto select-none">
                   {/* Clean Stylized Anatomical Silhouette */}
                   <g fill={darkMode ? '#1e293b' : '#e2e8f0'} stroke={darkMode ? '#475569' : '#94a3b8'} strokeWidth="2">
                     {/* Head */}
@@ -2386,24 +2703,59 @@ export default function App() {
                     <ellipse cx="143" cy="396" rx="14" ry="7" />
                   </g>
 
-                  {/* Clickable Pulsing Nodes */}
+                  {/* Clickable Pulsing Nodes with Inline Callout Labels */}
                   {BODY_PARTS.map((part) => {
                     const status = part.getStatus(explorerGrade);
                     const fill = status === 'green' ? '#10b981' : status === 'amber' ? '#f59e0b' : '#f43f5e';
                     const isSelected = part.id === selectedPartId;
+                    const isLeft = part.labelSide === 'left';
+                    const lineEndX = isLeft ? 48 : 192;
+                    const textX = isLeft ? 43 : 197;
+                    const textAnchor = isLeft ? 'end' : 'start';
+
                     return (
                       <g
                         key={part.id}
                         onClick={() => setSelectedPartId(part.id)}
                         className="cursor-pointer"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Inspect ${part.name}`}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedPartId(part.id);
+                          }
+                        }}
                       >
+                        <title>{`${part.name} — ${status === 'green' ? 'Protected' : status === 'amber' ? 'High Benefit' : 'High Strain'}`}</title>
+                        <line
+                          x1={part.cx}
+                          y1={part.cy}
+                          x2={lineEndX}
+                          y2={part.cy}
+                          stroke={isSelected ? fill : darkMode ? '#475569' : '#94a3b8'}
+                          strokeWidth={isSelected ? 1.8 : 1}
+                          strokeDasharray={isSelected ? undefined : '2 2'}
+                          opacity={isSelected ? 0.95 : 0.65}
+                        />
+                        <text
+                          x={textX}
+                          y={part.cy + 3.5}
+                          textAnchor={textAnchor}
+                          fontSize="11"
+                          fontWeight={isSelected ? '800' : '600'}
+                          fill={isSelected ? fill : darkMode ? '#cbd5e1' : '#334155'}
+                        >
+                          {part.shortName}
+                        </text>
                         {isSelected && (
-                          <circle cx={part.cx} cy={part.cy} r="16" fill={fill} opacity="0.28" />
+                          <circle cx={part.cx} cy={part.cy} r="15" fill={fill} className="body-node-pulse" />
                         )}
                         <circle
                           cx={part.cx}
                           cy={part.cy}
-                          r={isSelected ? 10 : 7.5}
+                          r={isSelected ? 9.5 : 7}
                           fill={fill}
                           stroke="#ffffff"
                           strokeWidth="2.5"
@@ -2412,25 +2764,6 @@ export default function App() {
                     );
                   })}
                 </svg>
-
-                {/* Quick Region Pills */}
-                <div className="flex flex-wrap justify-center gap-1.5 mt-4">
-                  {BODY_PARTS.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => setSelectedPartId(p.id)}
-                      className={`text-[10px] font-semibold px-2.5 py-1 rounded-full transition cursor-pointer ${
-                        selectedPartId === p.id
-                          ? 'bg-indigo-600 text-white'
-                          : darkMode
-                          ? 'bg-slate-800 text-slate-300'
-                          : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {p.name.split(' ')[0]}
-                    </button>
-                  ))}
-                </div>
               </section>
 
               {/* Inspector Panel & Benefits Comparison */}
@@ -2536,7 +2869,7 @@ export default function App() {
             <div className={`rounded-2xl p-5 ${cardCls}`}>
               <h2 className="font-bold text-base">Objective Body-Readiness Self-Tests</h2>
               <p className={`text-xs mt-1 ${mutedText}`}>
-                Enter your self-test scores below before advancing above 8%–10% incline. Restrictive balance or ankle scores automatically update your safe incline cap in Module 2.
+                Complete these checks before advancing above 8%–10% incline. <strong>WBLT ankle mobility (&lt;7 cm)</strong> and <strong>Balance (SLS/TUG)</strong> automatically cap your safe incline ceiling; <strong>SLHR</strong> and <strong>30-Sec Chair Stand</strong> flag tendon and lower-body strength to build twice weekly.
               </p>
             </div>
 
@@ -2912,6 +3245,134 @@ export default function App() {
                 </div>
               )}
             </section>
+
+            {/* Workout Logger & Cumulative Vertical Climb Tracker */}
+            <section className={`rounded-2xl p-5 space-y-4 ${cardCls}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-base flex items-center gap-2">
+                    <Mountain className="w-5 h-5 text-emerald-500" />
+                    Workout Logger &amp; Vertical Climb Tracker
+                  </h3>
+                  <p className={`text-xs mt-0.5 ${mutedText}`}>
+                    Track completed incline walks toward real-world landmarks: Eiffel Tower → Burj Khalifa → Mt. Fuji → Mt. Everest.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={manualDuration}
+                      onChange={(e) => setManualDuration(Math.max(1, Number(e.target.value)))}
+                      aria-label="Workout duration in minutes"
+                      className={`w-16 p-1.5 rounded-lg border text-xs text-center font-bold ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                    />
+                    <span className={mutedText}>min</span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      const safeG = clinicalCap.noTreadmill ? 0 : Math.min(inclinePct, clinicalCap.maxCap);
+                      const wBio = calcBioenergetics(safeG, speedKmh, weightKg, handrailLeaning);
+                      const distKm = (speedKmh * manualDuration) / 60;
+                      handleLogWorkout({
+                        incline: safeG,
+                        speed: speedKmh,
+                        durationMin: manualDuration,
+                        kcal: Math.round(wBio.kcalPerMin * manualDuration),
+                        verticalM: Math.round(wBio.verticalRisePerKm * distKm),
+                        source: 'Quick Log'
+                      });
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition"
+                  >
+                    <Plus className="w-4 h-4" /> Log {Math.min(inclinePct, clinicalCap.maxCap)}% Walk
+                  </button>
+                </div>
+              </div>
+
+              {/* Cumulative Summary & Next Landmark Bar */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                <div className="md:col-span-4 grid grid-cols-3 gap-2 text-center">
+                  <div className={`p-3 rounded-xl ${subCardCls}`}>
+                    <p className="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">{workoutLogs.length}</p>
+                    <p className={`text-[10px] font-semibold ${mutedText}`}>Walks</p>
+                  </div>
+                  <div className={`p-3 rounded-xl ${subCardCls}`}>
+                    <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">↑{fmtRise(totalLoggedRiseM)}</p>
+                    <p className={`text-[10px] font-semibold ${mutedText}`}>Total Climb</p>
+                  </div>
+                  <div className={`p-3 rounded-xl ${subCardCls}`}>
+                    <p className="text-lg font-extrabold text-orange-500">{totalLoggedKcal.toLocaleString()}</p>
+                    <p className={`text-[10px] font-semibold ${mutedText}`}>Total kcal</p>
+                  </div>
+                </div>
+
+                <div className={`md:col-span-8 p-4 rounded-xl space-y-2.5 ${subCardCls}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                    <span>{nextLandmark.icon} Next Milestone: {nextLandmark.name} ({fmtRise(nextLandmark.meters)})</span>
+                    <span className="text-emerald-600 dark:text-emerald-400">{landmarkPct.toFixed(1)}%</span>
+                  </div>
+                  <div className={`w-full h-3 rounded-full overflow-hidden ${darkMode ? 'bg-slate-700' : 'bg-slate-200'}`}>
+                    <div className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all duration-300" style={{ width: `${landmarkPct}%` }} />
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                    {CLIMB_LANDMARKS.map((lm) => {
+                      const done = totalLoggedRiseM >= lm.meters;
+                      return (
+                        <div
+                          key={lm.id}
+                          className={`text-[10px] font-semibold px-2 py-1 rounded-lg flex items-center justify-between border ${
+                            done
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                              : darkMode
+                              ? 'bg-slate-900/50 border-slate-700 text-slate-400'
+                              : 'bg-white border-slate-200 text-slate-500'
+                          }`}
+                        >
+                          <span>{lm.icon} {lm.name}</span>
+                          <span>{done ? '✓' : fmtRise(lm.meters)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Logged Workouts List */}
+              {workoutLogs.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold">Recent Logged Sessions</p>
+                    <button
+                      onClick={() => setWorkoutLogs([])}
+                      className="text-[11px] text-rose-500 hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" /> Clear Workouts
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {workoutLogs.slice(0, 9).map((w) => (
+                      <div key={w.id} className={`p-2.5 rounded-xl flex items-center justify-between text-xs ${subCardCls}`}>
+                        <div>
+                          <p className="font-bold">{w.incline}% @ {fmtSpeed(w.speed)} • {w.durationMin} min</p>
+                          <p className={`text-[11px] ${mutedText}`}>{w.date} • {w.source}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-emerald-600 dark:text-emerald-400">↑{fmtRise(w.verticalM)}</p>
+                          <p className={`text-[11px] ${mutedText}`}>{w.kcal} kcal</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className={`text-xs ${mutedText}`}>
+                  No workouts logged yet — use the <strong>Guided Walk Timer</strong> in Analyzer or click <strong>Log Walk</strong> above after your next session.
+                </p>
+              )}
+            </section>
           </div>
         )}
 
@@ -2934,8 +3395,41 @@ export default function App() {
                   { n: '7. Strict Child Safety', d: 'Keep toddlers out of the room: 80.4% of severe pediatric treadmill hand burns happen from behind an adult user.' }
                 ].map((r) => (
                   <div key={r.n} className={`p-3.5 rounded-xl ${subCardCls}`}>
-                    <p className="font-bold text-indigo-500">{r.n}</p>
+                    <p className="font-bold text-indigo-600 dark:text-indigo-400">{r.n}</p>
                     <p className={`text-[11px] mt-1 leading-relaxed ${mutedText}`}>{r.d}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Pre / Intra / Post-Walk Physiological Timeline */}
+            <section className={`rounded-2xl p-5 space-y-3 ${cardCls}`}>
+              <h3 className="font-bold text-sm flex items-center gap-2">
+                <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                Pre-Walk, Intra-Walk &amp; Post-Walk Physiological Timeline
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                {SESSION_PHASES_TIMELINE.map((item) => (
+                  <div
+                    key={item.phase}
+                    className={`p-3.5 rounded-xl border ${
+                      item.color === 'sky'
+                        ? 'bg-sky-500/10 border-sky-500/25'
+                        : item.color === 'indigo'
+                        ? 'bg-indigo-500/10 border-indigo-500/25'
+                        : 'bg-emerald-500/10 border-emerald-500/25'
+                    }`}
+                  >
+                    <p className={`font-bold ${
+                      item.color === 'sky'
+                        ? 'text-sky-700 dark:text-sky-300'
+                        : item.color === 'indigo'
+                        ? 'text-indigo-700 dark:text-indigo-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}>
+                      {item.phase}
+                    </p>
+                    <p className="text-[11px] mt-1 leading-relaxed opacity-90">{item.summary}</p>
                   </div>
                 ))}
               </div>
@@ -2946,19 +3440,19 @@ export default function App() {
               <h3 className="font-bold text-sm mb-3">Evidence-Based Recovery &amp; Fueling Strip</h3>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div className={`p-3 rounded-xl ${subCardCls}`}>
-                  <p className="font-bold text-emerald-500">Daily Protein</p>
+                  <p className="font-bold text-emerald-600 dark:text-emerald-400">Daily Protein</p>
                   <p className="mt-1">1.2–1.6 g/kg/day (0.4–0.5 g/kg/meal for older adults).</p>
                 </div>
                 <div className={`p-3 rounded-xl ${subCardCls}`}>
-                  <p className="font-bold text-indigo-500">Tendon Collagen (Optional)</p>
+                  <p className="font-bold text-indigo-600 dark:text-indigo-400">Tendon Collagen (Optional)</p>
                   <p className="mt-1">15–30 g collagen/gelatin + 50 mg Vitamin C 60 min pre-loading.</p>
                 </div>
                 <div className={`p-3 rounded-xl ${subCardCls}`}>
-                  <p className="font-bold text-sky-500">Hydration</p>
+                  <p className="font-bold text-sky-600 dark:text-sky-400">Hydration</p>
                   <p className="mt-1">Keep sweat loss &lt;2% BW; replace 1.5 L electrolyte fluid per kg lost.</p>
                 </div>
                 <div className={`p-3 rounded-xl ${subCardCls}`}>
-                  <p className="font-bold text-amber-500">Sleep</p>
+                  <p className="font-bold text-amber-600 dark:text-amber-400">Sleep</p>
                   <p className="mt-1">7–9 hours (adults) • 8–10 hours (teens) for collagen &amp; neural repair.</p>
                 </div>
               </div>
@@ -2972,13 +3466,14 @@ export default function App() {
                     { id: 'met', l: 'Grade × Speed MET Matrix' },
                     { id: 'fitness', l: 'Fitness Tier Matrix' },
                     { id: 'age', l: 'Age & Sex (FRIEND 2022)' },
-                    { id: 'conditions', l: 'Health Condition Matrix' }
+                    { id: 'conditions', l: 'Health Condition Matrix' },
+                    { id: 'myokines', l: 'Biochemistry & Myokines' }
                   ].map((t) => (
                     <button
                       key={t.id}
                       onClick={() => setRefTab(t.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                        refTab === t.id ? 'bg-indigo-600 text-white' : darkMode ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                        refTab === t.id ? 'bg-indigo-600 text-white' : darkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
                       {t.l}
@@ -2993,7 +3488,7 @@ export default function App() {
                       placeholder="Filter condition..."
                       value={refSearch}
                       onChange={(e) => setRefSearch(e.target.value)}
-                      className={`pl-8 pr-3 py-1.5 rounded-xl border text-xs ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
+                      className={`pl-8 pr-3 py-1.5 rounded-xl border text-xs ${darkMode ? 'bg-slate-800 border-slate-700 text-slate-100 placeholder:text-slate-400' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
                     />
                   </div>
                 )}
@@ -3003,12 +3498,12 @@ export default function App() {
                 {refTab === 'met' && (
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                      <tr className={`border-b ${darkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
                         <th className="py-2 pr-4">Incline %</th>
                         <th className="py-2 pr-4">Angle (°)</th>
-                        <th className="py-2 pr-4">3.0 km/h (ACSM / Minetti)</th>
-                        <th className="py-2 pr-4">4.0 km/h (ACSM / Minetti)</th>
-                        <th className="py-2 pr-4">5.4 km/h (ACSM / Minetti)</th>
+                        <th className="py-2 pr-4">{fmtSpeed(3.0)} (ACSM / Minetti)</th>
+                        <th className="py-2 pr-4">{fmtSpeed(4.0)} (ACSM / Minetti)</th>
+                        <th className="py-2 pr-4">{fmtSpeed(5.4)} (ACSM / Minetti)</th>
                         <th className="py-2">Rise / km</th>
                       </tr>
                     </thead>
@@ -3023,8 +3518,8 @@ export default function App() {
                             <td className="py-2">{b3.angleDeg.toFixed(1)}°</td>
                             <td className="py-2">{b3.acsmMETs.toFixed(1)} / {b3.minettiMETs.toFixed(1)}</td>
                             <td className="py-2">{b4.acsmMETs.toFixed(1)} / {b4.minettiMETs.toFixed(1)}</td>
-                            <td className="py-2 font-semibold text-indigo-500">{b5.acsmMETs.toFixed(1)} / {b5.minettiMETs.toFixed(1)}</td>
-                            <td className="py-2">{Math.round(b3.verticalRisePerKm)} m</td>
+                            <td className="py-2 font-semibold text-indigo-600 dark:text-indigo-300">{b5.acsmMETs.toFixed(1)} / {b5.minettiMETs.toFixed(1)}</td>
+                            <td className="py-2">{fmtRise(b3.verticalRisePerKm)}</td>
                           </tr>
                         );
                       })}
@@ -3035,7 +3530,7 @@ export default function App() {
                 {refTab === 'fitness' && (
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                      <tr className={`border-b ${darkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
                         <th className="py-2 pr-4">Fitness Tier</th>
                         <th className="py-2 pr-4">VO2max Range</th>
                         <th className="py-2">Profile Description</th>
@@ -3045,7 +3540,7 @@ export default function App() {
                       {FITNESS_TIERS.map((t) => (
                         <tr key={t.id}>
                           <td className="py-2.5 font-bold">{t.label}</td>
-                          <td className="py-2.5 text-indigo-500 font-semibold">{t.range}</td>
+                          <td className="py-2.5 text-indigo-600 dark:text-indigo-300 font-semibold">{t.range}</td>
                           <td className="py-2.5">{t.desc}</td>
                         </tr>
                       ))}
@@ -3056,7 +3551,7 @@ export default function App() {
                 {refTab === 'age' && (
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                      <tr className={`border-b ${darkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
                         <th className="py-2 pr-4">Age Decade</th>
                         <th className="py-2 pr-4">Male Median VO2max</th>
                         <th className="py-2 pr-4">Female Median VO2max</th>
@@ -3072,7 +3567,7 @@ export default function App() {
                             <td className="py-2.5 font-bold">{r.label} yrs</td>
                             <td className="py-2.5">{r.male} mL/kg/min</td>
                             <td className="py-2.5">{r.female} mL/kg/min</td>
-                            <td className="py-2.5 text-indigo-500 font-semibold">~{hr} bpm (Mod: {Math.round(hr * 0.64)}–{Math.round(hr * 0.76)})</td>
+                            <td className="py-2.5 text-indigo-600 dark:text-indigo-300 font-semibold">~{hr} bpm (Mod: {Math.round(hr * 0.64)}–{Math.round(hr * 0.76)})</td>
                           </tr>
                         );
                       })}
@@ -3083,7 +3578,7 @@ export default function App() {
                 {refTab === 'conditions' && (
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className={`border-b ${darkMode ? 'border-slate-800' : 'border-slate-200'}`}>
+                      <tr className={`border-b ${darkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
                         <th className="py-2 pr-3">Condition</th>
                         <th className="py-2 pr-3">Cap / Target</th>
                         <th className="py-2 pr-3">Pace</th>
@@ -3097,9 +3592,32 @@ export default function App() {
                       ).map((c) => (
                         <tr key={c.id}>
                           <td className="py-2.5 pr-3 font-bold">{c.name}</td>
-                          <td className="py-2.5 pr-3 font-semibold text-indigo-500">{c.target}</td>
+                          <td className={`py-2.5 pr-3 font-semibold ${
+                            c.hardLock ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-300'
+                          }`}>{c.target}</td>
                           <td className="py-2.5 pr-3">{c.speedNote}</td>
                           <td className="py-2.5">{c.risk}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+
+                {refTab === 'myokines' && (
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr className={`border-b ${darkMode ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-700'}`}>
+                        <th className="py-2 pr-3">Mediator / Myokine</th>
+                        <th className="py-2 pr-3">Primary Source</th>
+                        <th className="py-2">Key Systemic Effect During / After Incline Walking</th>
+                      </tr>
+                    </thead>
+                    <tbody className={`divide-y ${darkMode ? 'divide-slate-800' : 'divide-slate-200'}`}>
+                      {MYOKINE_MEDIATORS.map((m) => (
+                        <tr key={m.name}>
+                          <td className="py-2.5 pr-3 font-bold text-indigo-600 dark:text-indigo-300 whitespace-nowrap">{m.name}</td>
+                          <td className="py-2.5 pr-3 opacity-85">{m.source}</td>
+                          <td className="py-2.5">{m.effect}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -3112,17 +3630,86 @@ export default function App() {
       </main>
 
       {/* ====================================================================
+          NON-OVERLAPPING CLINICAL DISCLAIMER FOOTER
+         ==================================================================== */}
+      <footer className={`max-w-7xl mx-auto px-4 mt-4 pt-4 pb-6 border-t text-center text-[11px] leading-relaxed ${
+        darkMode ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'
+      }`}>
+        Educational estimation tool based on ACSM, FRIEND Registry 2022, ACOG, AHA/ACC, and IWGDF clinical literature. Not a substitute for medical diagnosis or individualized physician clearance.
+      </footer>
+
+      {/* ====================================================================
+          MOBILE BOTTOM NAVIGATION BAR (< md)
+         ==================================================================== */}
+      <nav
+        aria-label="Primary mobile navigation"
+        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md px-1 py-1.5 overflow-x-auto no-scrollbar ${
+          darkMode ? 'bg-slate-950/95 border-slate-800' : 'bg-white/95 border-slate-200'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-0.5 min-w-[360px]">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl text-[10px] font-semibold transition cursor-pointer ${
+                  isActive
+                    ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10'
+                    : darkMode
+                    ? 'text-slate-400'
+                    : 'text-slate-500'
+                }`}
+              >
+                <Icon className="w-4 h-4 mb-0.5" />
+                <span className="truncate">{item.short}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* ====================================================================
+          GYM-SIDE GUIDED WALK TIMER MODAL
+         ==================================================================== */}
+      <GuidedWalkModal
+        open={showGuidedWalk}
+        onClose={() => setShowGuidedWalk(false)}
+        inclinePct={inclinePct}
+        speedKmh={speedKmh}
+        durationMin={sessionMetrics.durationMin}
+        bio={bio}
+        onBetaBlocker={onBetaBlocker}
+        maxCap={clinicalCap.maxCap}
+        noTreadmill={clinicalCap.noTreadmill}
+        darkMode={darkMode}
+        unitSystem={unitSystem}
+        onLogWorkout={handleLogWorkout}
+      />
+
+      {/* ====================================================================
           PRINT / EXPORT PERSONAL SUMMARY MODAL
          ==================================================================== */}
       {showPrintModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-2xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto space-y-4 ${darkMode ? 'bg-slate-900 border border-slate-700' : 'bg-white'}`}>
-            <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800">
+        <div
+          className="print-summary-overlay fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowPrintModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="print-modal-title"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`print-summary-card w-full max-w-2xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto space-y-4 ${darkMode ? 'bg-slate-900 border border-slate-700' : 'bg-white'}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 border-slate-200 dark:border-slate-800">
               <div>
-                <h2 className="font-bold text-lg">InclineIQ — Personal Clinical Summary</h2>
+                <h2 id="print-modal-title" className="font-bold text-lg">InclineIQ — Personal Clinical Summary</h2>
                 <p className={`text-xs ${mutedText}`}>Generated {new Date().toLocaleDateString()}</p>
               </div>
-              <div className="flex gap-2">
+              <div className="print-hide flex gap-2">
                 <button
                   onClick={() => window.print()}
                   className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -3138,28 +3725,28 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className={`p-3 rounded-xl ${subCardCls}`}>
                 <p className="font-bold mb-1">Profile</p>
-                <p>Age: {age} yrs | Sex: {sex} | Weight: {weightKg} kg</p>
+                <p>Age: {age} yrs | Sex: {sex} | Weight: {fmtWeight(weightKg)}</p>
                 <p>Est. VO2max: {userVO2max.toFixed(1)} mL/kg/min</p>
                 <p>ACSM Status: {screeningStatus.title}</p>
               </div>
               <div className={`p-3 rounded-xl ${subCardCls}`}>
                 <p className="font-bold mb-1">Safe Starting Prescription</p>
                 <p>Start Incline: {clinicalCap.noTreadmill ? 'NO TREADMILL' : `${prescription.startLow}%–${prescription.startHigh}%`}</p>
-                <p>Target Speed: {prescription.recSpeed} km/h | {prescription.duration}</p>
+                <p>Target Speed: {prescription.recSpeed > 0 ? fmtSpeed(prescription.recSpeed) : 'N/A'} | {prescription.duration}</p>
                 <p>Spacing: {prescription.spacing}</p>
               </div>
             </div>
 
             <div className={`p-3 rounded-xl text-xs ${subCardCls}`}>
-              <p className="font-bold mb-1 text-indigo-500">Future Goal Plan: {goalPreset.title}</p>
+              <p className="font-bold mb-1 text-indigo-600 dark:text-indigo-400">Future Goal Plan: {goalPreset.title}</p>
               <p>
-                Target: {clinicalCap.noTreadmill ? 'Offload Required' : `${goalAnalysis.safeTargetIncline}% @ ${goalSpeed.toFixed(1)} km/h × ${goalDuration} min (${goalFrequency}×/wk)`} • Est. Safe Timeline: {goalAnalysis.estimatedWeeks} weeks
+                Target: {clinicalCap.noTreadmill ? 'Offload Required' : `${goalAnalysis.safeTargetIncline}% @ ${fmtSpeed(goalSpeed)} × ${goalDuration} min (${goalFrequency}×/wk)`} • Est. Safe Timeline: {goalAnalysis.estimatedWeeks} weeks
               </p>
               <p className="mt-1">
-                Feasibility: {goalAnalysis.feasibility.label} • Weekly Output: {goalAnalysis.weeklyKcal.toLocaleString()} kcal &amp; ↑{goalAnalysis.weeklyRiseM.toLocaleString()} m ({goalAnalysis.weeklyFloors} floors)
+                Feasibility: {goalAnalysis.feasibility.label} • Weekly Output: {goalAnalysis.weeklyKcal.toLocaleString()} kcal &amp; ↑{fmtRise(goalAnalysis.weeklyRiseM)} ({goalAnalysis.weeklyFloors} floors)
               </p>
             </div>
 
@@ -3179,15 +3766,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* ====================================================================
-          PERSISTENT CLINICAL DISCLAIMER FOOTER
-         ==================================================================== */}
-      <footer className={`fixed bottom-0 inset-x-0 z-20 border-t px-4 py-2.5 text-center text-[11px] backdrop-blur-md ${
-        darkMode ? 'bg-slate-950/90 border-slate-800 text-slate-400' : 'bg-white/90 border-slate-200 text-slate-500'
-      }`}>
-        Educational estimation tool based on ACSM, FRIEND Registry 2022, ACOG, AHA/ACC, and IWGDF clinical literature. Not a substitute for medical diagnosis or individualized physician clearance.
-      </footer>
     </div>
   );
 }

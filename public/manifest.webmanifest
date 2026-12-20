@@ -1,0 +1,17 @@
+{
+  "name": "InclineIQ — Clinical Incline Treadmill Analyzer",
+  "short_name": "InclineIQ",
+  "description": "Evidence-based incline treadmill walking analyzer, safety screener, future goal planner, and guided walk timer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
