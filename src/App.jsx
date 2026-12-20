@@ -39,7 +39,11 @@ import {
   Play,
   X,
   RotateCcw,
-  Users
+  Users,
+  Copy,
+  Check,
+  Download,
+  Share2
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -57,6 +61,9 @@ import {
 import TreadmillRampPreview from './components/TreadmillRampPreview';
 import GuidedWalkModal from './components/GuidedWalkModal';
 import Vo2Gauge from './components/Vo2Gauge';
+import ProtocolComparator from './components/ProtocolComparator';
+import WorkoutAnalytics from './components/WorkoutAnalytics';
+import CommandPalette from './components/CommandPalette';
 import inclineHeroImg from './assets/incline-hero.jpg';
 import bodyAnatomyImg from './assets/body-anatomy.jpg';
 import {
@@ -570,6 +577,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('screening');
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showGuidedWalk, setShowGuidedWalk] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [copiedKind, setCopiedKind] = useState(''); // '' | 'summary' | 'link'
   const [showWelcome, setShowWelcome] = useState(() => !loadStorage('inclineiq_welcome_dismissed', false));
 
   // Module 1: Screening State
@@ -635,6 +645,53 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
+
+  // Hydrate initial tab / shared plan parameters from URL query string
+  useEffect(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      const validTabs = ['screening', 'analyzer', 'goals', 'explorer', 'readiness', 'progression', 'reference'];
+      const tab = p.get('tab');
+      if (tab && validTabs.includes(tab)) {
+        setActiveTab(tab);
+        setShowWelcome(false);
+      }
+      const qAge = Number(p.get('age'));
+      if (!isNaN(qAge) && qAge >= 8 && qAge <= 89) setAge(qAge);
+      const qSex = p.get('sex');
+      if (qSex === 'male' || qSex === 'female') setSex(qSex);
+      const qW = Number(p.get('w'));
+      if (!isNaN(qW) && qW >= 35 && qW <= 150) setWeightKg(qW);
+      const qG = Number(p.get('g'));
+      if (!isNaN(qG) && qG >= 0 && qG <= 25) setInclinePct(qG);
+      const qS = Number(p.get('s'));
+      if (!isNaN(qS) && qS >= 2 && qS <= 6) setSpeedKmh(qS);
+    } catch {
+      // ignore invalid query strings
+    }
+  }, []);
+
+  // Capture PWA Install Prompt for Android/Desktop Chrome/Edge
+  useEffect(() => {
+    const onPrompt = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
+
+  // Global Cmd/Ctrl + K Command Palette shortcut
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowPalette((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Scroll cleanly to top when switching tabs
   useEffect(() => {
@@ -750,6 +807,85 @@ export default function App() {
       ...entry
     };
     setWorkoutLogs((prev) => [newItem, ...prev].slice(0, 50));
+  };
+
+  const handleDeleteWorkout = (id) => {
+    setWorkoutLogs((prev) => prev.filter((w) => w.id !== id));
+  };
+
+  const handleExportJson = () => {
+    const payload = {
+      app: 'InclineIQ',
+      exportedAt: new Date().toISOString(),
+      data: Object.fromEntries(
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith('inclineiq_'))
+          .map((k) => [k, loadStorage(k, null)])
+      )
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `inclineiq-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJson = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (parsed?.data && typeof parsed.data === 'object') {
+          Object.entries(parsed.data).forEach(([k, v]) => {
+            if (k.startsWith('inclineiq_')) {
+              localStorage.setItem(k, JSON.stringify(v));
+            }
+          });
+          window.location.reload();
+        }
+      } catch {
+        window.alert('Could not read backup file. Please select a valid InclineIQ JSON backup.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      setInstallPrompt(null);
+    } catch {
+      // ignore dismissed prompt
+    }
+  };
+
+  const flashCopied = (kind) => {
+    setCopiedKind(kind);
+    window.setTimeout(() => setCopiedKind(''), 2200);
+  };
+
+  const handleCopyShareLink = async () => {
+    const params = new URLSearchParams({
+      tab: activeTab,
+      age: String(age),
+      sex,
+      w: String(weightKg),
+      g: String(inclinePct),
+      s: String(speedKmh)
+    });
+    const shareUrl = `${window.location.origin}/?${params.toString()}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      flashCopied('link');
+    } catch {
+      window.prompt('Copy this shareable link:', shareUrl);
+    }
   };
 
   // ==========================================================================
@@ -1264,10 +1400,6 @@ export default function App() {
 
   const totalLoggedRiseM = workoutLogs.reduce((acc, w) => acc + (w.verticalM || 0), 0);
   const totalLoggedKcal = workoutLogs.reduce((acc, w) => acc + (w.kcal || 0), 0);
-  const nextLandmark =
-    CLIMB_LANDMARKS.find((l) => totalLoggedRiseM < l.meters) ||
-    CLIMB_LANDMARKS[CLIMB_LANDMARKS.length - 1];
-  const landmarkPct = Math.min(100, (totalLoggedRiseM / nextLandmark.meters) * 100);
 
   return (
     <div className={`min-h-screen transition-colors duration-300 ${bgPage} pb-20 md:pb-10`}>
@@ -1326,6 +1458,31 @@ export default function App() {
               <span className="hidden sm:inline">{clinicalCap.noTreadmill ? 'No Treadmill' : `Safe Cap: ≤${clinicalCap.maxCap}%`}</span>
               <span className="sm:hidden">{clinicalCap.noTreadmill ? 'Lock' : `≤${clinicalCap.maxCap}%`}</span>
             </button>
+
+            {/* Quick Search / Command Palette Trigger */}
+            <button
+              onClick={() => setShowPalette(true)}
+              aria-label="Quick search (Ctrl+K)"
+              title="Quick Jump (⌘K / Ctrl+K)"
+              className={`hidden sm:flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${
+                darkMode
+                  ? 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:bg-slate-700'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100 shadow-xs'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+              <kbd className="text-[10px] opacity-70 font-mono">⌘K</kbd>
+            </button>
+
+            {/* Install App button (shown automatically when browser supports PWA install) */}
+            {installPrompt && (
+              <button
+                onClick={handleInstallApp}
+                className="hidden sm:flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Install App
+              </button>
+            )}
 
             {/* Global Metric / Imperial Toggle */}
             <button
@@ -2254,6 +2411,20 @@ export default function App() {
                 </section>
               </div>
             </div>
+
+            {/* Side-by-Side Protocol Comparator */}
+            <ProtocolComparator
+              inclinePct={inclinePct}
+              speedKmh={speedKmh}
+              durationMin={sessionMetrics.durationMin}
+              weightKg={weightKg}
+              calcBioenergetics={calcBioenergetics}
+              fmtSpeed={fmtSpeed}
+              fmtRise={fmtRise}
+              darkMode={darkMode}
+              cardCls={cardCls}
+              mutedText={mutedText}
+            />
           </div>
         )}
 
@@ -3404,133 +3575,40 @@ export default function App() {
               )}
             </section>
 
-            {/* Workout Logger & Cumulative Vertical Climb Tracker */}
-            <section className={`rounded-2xl p-5 space-y-4 ${cardCls}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-base flex items-center gap-2">
-                    <Mountain className="w-5 h-5 text-emerald-500" />
-                    Workout Logger &amp; Vertical Climb Tracker
-                  </h3>
-                  <p className={`text-xs mt-0.5 ${mutedText}`}>
-                    Track completed incline walks toward real-world landmarks: Eiffel Tower → Burj Khalifa → Mt. Fuji → Mt. Everest.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <input
-                      type="number"
-                      min={1}
-                      max={120}
-                      value={manualDuration}
-                      onChange={(e) => setManualDuration(Math.max(1, Number(e.target.value)))}
-                      aria-label="Workout duration in minutes"
-                      className={`w-16 p-1.5 rounded-lg border text-xs text-center font-bold ${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-300'}`}
-                    />
-                    <span className={mutedText}>min</span>
-                  </div>
-                  <button
-                    onClick={() => {
-                      const safeG = clinicalCap.noTreadmill ? 0 : Math.min(inclinePct, clinicalCap.maxCap);
-                      const wBio = calcBioenergetics(safeG, speedKmh, weightKg, handrailLeaning);
-                      const distKm = (speedKmh * manualDuration) / 60;
-                      handleLogWorkout({
-                        incline: safeG,
-                        speed: speedKmh,
-                        durationMin: manualDuration,
-                        kcal: Math.round(wBio.kcalPerMin * manualDuration),
-                        verticalM: Math.round(wBio.verticalRisePerKm * distKm),
-                        source: 'Quick Log'
-                      });
-                    }}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition"
-                  >
-                    <Plus className="w-4 h-4" /> Log {Math.min(inclinePct, clinicalCap.maxCap)}% Walk
-                  </button>
-                </div>
-              </div>
-
-              {/* Cumulative Summary & Next Landmark Bar */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                <div className="md:col-span-4 grid grid-cols-3 gap-2 text-center">
-                  <div className={`p-3 rounded-xl ${subCardCls}`}>
-                    <p className="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">{workoutLogs.length}</p>
-                    <p className={`text-[10px] font-semibold ${mutedText}`}>Walks</p>
-                  </div>
-                  <div className={`p-3 rounded-xl ${subCardCls}`}>
-                    <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">↑{fmtRise(totalLoggedRiseM)}</p>
-                    <p className={`text-[10px] font-semibold ${mutedText}`}>Total Climb</p>
-                  </div>
-                  <div className={`p-3 rounded-xl ${subCardCls}`}>
-                    <p className="text-lg font-extrabold text-orange-500">{totalLoggedKcal.toLocaleString()}</p>
-                    <p className={`text-[10px] font-semibold ${mutedText}`}>Total kcal</p>
-                  </div>
-                </div>
-
-                <div className={`md:col-span-8 p-4 rounded-xl space-y-2.5 ${subCardCls}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                    <span>{nextLandmark.icon} Next Milestone: {nextLandmark.name} ({fmtRise(nextLandmark.meters)})</span>
-                    <span className="text-emerald-600 dark:text-emerald-400">{landmarkPct.toFixed(1)}%</span>
-                  </div>
-                  <div className={`w-full h-3 rounded-full overflow-hidden ${darkMode ? 'bg-slate-700' : 'bg-slate-200'}`}>
-                    <div className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all duration-300" style={{ width: `${landmarkPct}%` }} />
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                    {CLIMB_LANDMARKS.map((lm) => {
-                      const done = totalLoggedRiseM >= lm.meters;
-                      return (
-                        <div
-                          key={lm.id}
-                          className={`text-[10px] font-semibold px-2 py-1 rounded-lg flex items-center justify-between border ${
-                            done
-                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                              : darkMode
-                              ? 'bg-slate-900/50 border-slate-700 text-slate-400'
-                              : 'bg-white border-slate-200 text-slate-500'
-                          }`}
-                        >
-                          <span>{lm.icon} {lm.name}</span>
-                          <span>{done ? '✓' : fmtRise(lm.meters)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Logged Workouts List */}
-              {workoutLogs.length > 0 ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold">Recent Logged Sessions</p>
-                    <button
-                      onClick={() => setWorkoutLogs([])}
-                      className="text-[11px] text-rose-500 hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" /> Clear Workouts
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {workoutLogs.slice(0, 9).map((w) => (
-                      <div key={w.id} className={`p-2.5 rounded-xl flex items-center justify-between text-xs ${subCardCls}`}>
-                        <div>
-                          <p className="font-bold">{w.incline}% @ {fmtSpeed(w.speed)} • {w.durationMin} min</p>
-                          <p className={`text-[11px] ${mutedText}`}>{w.date} • {w.source}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold text-emerald-600 dark:text-emerald-400">↑{fmtRise(w.verticalM)}</p>
-                          <p className={`text-[11px] ${mutedText}`}>{w.kcal} kcal</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className={`text-xs ${mutedText}`}>
-                  No workouts logged yet — use the <strong>Guided Walk Timer</strong> in Analyzer or click <strong>Log Walk</strong> above after your next session.
-                </p>
-              )}
-            </section>
+            {/* Upgraded Workout Logger, Analytics Chart & Backup/Restore */}
+            <WorkoutAnalytics
+              workoutLogs={workoutLogs}
+              onDeleteWorkout={handleDeleteWorkout}
+              onClearWorkouts={() => setWorkoutLogs([])}
+              onExportJson={handleExportJson}
+              onImportJson={handleImportJson}
+              onQuickLog={() => {
+                const safeG = clinicalCap.noTreadmill ? 0 : Math.min(inclinePct, clinicalCap.maxCap);
+                const wBio = calcBioenergetics(safeG, speedKmh, weightKg, handrailLeaning);
+                const distKm = (speedKmh * manualDuration) / 60;
+                handleLogWorkout({
+                  incline: safeG,
+                  speed: speedKmh,
+                  durationMin: manualDuration,
+                  kcal: Math.round(wBio.kcalPerMin * manualDuration),
+                  verticalM: Math.round(wBio.verticalRisePerKm * distKm),
+                  source: 'Quick Log'
+                });
+              }}
+              manualDuration={manualDuration}
+              setManualDuration={setManualDuration}
+              cappedIncline={clinicalCap.noTreadmill ? 0 : Math.min(inclinePct, clinicalCap.maxCap)}
+              fmtSpeed={fmtSpeed}
+              fmtRise={fmtRise}
+              unitSystem={unitSystem}
+              darkMode={darkMode}
+              cardCls={cardCls}
+              subCardCls={subCardCls}
+              mutedText={mutedText}
+              landmarks={CLIMB_LANDMARKS}
+              totalLoggedRiseM={totalLoggedRiseM}
+              totalLoggedKcal={totalLoggedKcal}
+            />
           </div>
         )}
 
@@ -3849,6 +3927,42 @@ export default function App() {
       />
 
       {/* ====================================================================
+          QUICK SEARCH COMMAND PALETTE (Cmd/Ctrl + K)
+         ==================================================================== */}
+      <CommandPalette
+        open={showPalette}
+        onClose={() => setShowPalette(false)}
+        navItems={navItems}
+        bodyParts={BODY_PARTS}
+        goalPresets={FUTURE_GOAL_PRESETS}
+        conditions={HEALTH_CONDITIONS}
+        onNavigateTab={(tabId, search) => {
+          setShowWelcome(false);
+          setActiveTab(tabId);
+          if (search && tabId === 'reference') {
+            setRefTab('conditions');
+            setRefSearch(search);
+          }
+        }}
+        onSelectBodyPart={(partId) => {
+          setShowWelcome(false);
+          setSelectedPartId(partId);
+          setActiveTab('explorer');
+        }}
+        onSelectGoal={(preset) => {
+          setShowWelcome(false);
+          handleSelectGoalPreset(preset);
+          setActiveTab('goals');
+        }}
+        onOpenTimer={() => {
+          if (!clinicalCap.noTreadmill) setShowGuidedWalk(true);
+        }}
+        onOpenPrint={() => setShowPrintModal(true)}
+        onToggleTheme={() => setDarkMode((d) => !d)}
+        darkMode={darkMode}
+      />
+
+      {/* ====================================================================
           PRINT / EXPORT PERSONAL SUMMARY MODAL
          ==================================================================== */}
       {showPrintModal && (
@@ -3868,12 +3982,54 @@ export default function App() {
                 <h2 id="print-modal-title" className="font-bold text-lg">InclineIQ — Personal Clinical Summary</h2>
                 <p className={`text-xs ${mutedText}`}>Generated {new Date().toLocaleDateString()}</p>
               </div>
-              <div className="print-hide flex gap-2">
+              <div className="print-hide flex flex-wrap gap-1.5">
+                <button
+                  onClick={async () => {
+                    const summaryText = [
+                      'InclineIQ — Personal Clinical Summary',
+                      `Profile: ${age}y ${sex}, ${fmtWeight(weightKg)}, est. VO2max ${userVO2max.toFixed(1)} mL/kg/min`,
+                      `ACSM Status: ${screeningStatus.title}`,
+                      `Safe Cap: ${clinicalCap.noTreadmill ? 'NO TREADMILL (Offload Required)' : `≤${clinicalCap.maxCap}% incline`}`,
+                      `Start Prescription: ${clinicalCap.noTreadmill ? 'N/A' : `${prescription.startLow}%–${prescription.startHigh}% @ ${fmtSpeed(prescription.recSpeed)} | ${prescription.duration} | ${prescription.spacing}`}`,
+                      `Future Goal: ${goalPreset.title} (${goalAnalysis.safeTargetIncline}% @ ${fmtSpeed(goalSpeed)} × ${goalDuration} min, ${goalFrequency}×/wk, est. ${goalAnalysis.estimatedWeeks} wks)`,
+                      clinicalCap.reasons.length ? `Alerts: ${clinicalCap.reasons.join('; ')}` : 'Alerts: None'
+                    ].join('\n');
+                    try {
+                      await navigator.clipboard.writeText(summaryText);
+                      flashCopied('summary');
+                    } catch {
+                      window.prompt('Copy clinical summary:', summaryText);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    copiedKind === 'summary'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : darkMode
+                      ? 'bg-slate-800 border-slate-700 hover:bg-slate-700'
+                      : 'bg-slate-100 border-slate-200 hover:bg-slate-200'
+                  }`}
+                >
+                  {copiedKind === 'summary' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedKind === 'summary' ? 'Copied!' : 'Copy Text'}
+                </button>
+                <button
+                  onClick={handleCopyShareLink}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                    copiedKind === 'link'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : darkMode
+                      ? 'bg-slate-800 border-slate-700 hover:bg-slate-700'
+                      : 'bg-slate-100 border-slate-200 hover:bg-slate-200'
+                  }`}
+                >
+                  {copiedKind === 'link' ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+                  {copiedKind === 'link' ? 'Link Copied!' : 'Share Link'}
+                </button>
                 <button
                   onClick={() => window.print()}
                   className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Print / Save PDF
+                  <Printer className="w-3.5 h-3.5" /> Print / PDF
                 </button>
                 <button
                   onClick={() => setShowPrintModal(false)}

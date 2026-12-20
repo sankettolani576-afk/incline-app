@@ -1,17 +1,41 @@
 {
+  "id": "/",
   "name": "InclineIQ — Clinical Incline Treadmill Analyzer",
   "short_name": "InclineIQ",
   "description": "Evidence-based incline treadmill walking analyzer, safety screener, future goal planner, and guided walk timer.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#020617",
-  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary",
+  "background_color": "#070c16",
+  "theme_color": "#0b1220",
+  "categories": ["health", "fitness", "medical"],
   "icons": [
     {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Incline Analyzer & Timer",
+      "short_name": "Analyzer",
+      "url": "/?tab=analyzer",
+      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Body Explorer",
+      "short_name": "Body",
+      "url": "/?tab=explorer",
+      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Daily Check & Workouts",
+      "short_name": "Daily",
+      "url": "/?tab=progression",
+      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
     }
   ]
 }
