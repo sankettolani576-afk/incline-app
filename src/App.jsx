@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, version } from 'react' ;
+import { Analytics } from '@vercel/analytics/react';
 import {
   ShieldAlert,
   Activity,
@@ -3188,6 +3189,7 @@ export default function App() {
       }`}>
         Educational estimation tool based on ACSM, FRIEND Registry 2022, ACOG, AHA/ACC, and IWGDF clinical literature. Not a substitute for medical diagnosis or individualized physician clearance.
       </footer>
+      <Analytics />
     </div>
   );
 }
