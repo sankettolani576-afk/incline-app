@@ -58,6 +58,7 @@ import TreadmillRampPreview from './components/TreadmillRampPreview';
 import GuidedWalkModal from './components/GuidedWalkModal';
 import Vo2Gauge from './components/Vo2Gauge';
 import inclineHeroImg from './assets/incline-hero.jpg';
+import bodyAnatomyImg from './assets/body-anatomy.jpg';
 import {
   CLIMB_LANDMARKS,
   DEMO_PERSONAS,
@@ -191,7 +192,7 @@ const BODY_PARTS = [
     name: 'Brain, Eyes & Vestibular',
     shortName: 'Brain',
     labelSide: 'left',
-    cx: 120, cy: 36,
+    cx: 150, cy: 52, labelY: 52,
     getStatus: (g) => (g >= 15 ? 'amber' : 'amber'),
     mechanics: (g) => g === 0 ? 'Neutral gaze and baseline optic flow.' : `Central Command accelerates HR/ventilation early. Head pitch adjusts (~83.7° at steep grades) to reconcile optic flow with the ${Math.atan(g/100)*180/Math.PI | 0}° tilt.`,
     benefit: 'Boosts Brain-Derived Neurotrophic Factor (BDNF) and myokine signaling, sharpening focus, mood, and neuroplasticity.',
@@ -203,7 +204,7 @@ const BODY_PARTS = [
     name: 'Heart, Vessels & Lungs',
     shortName: 'Heart & Lungs',
     labelSide: 'left',
-    cx: 120, cy: 96,
+    cx: 147, cy: 112, labelY: 112,
     getStatus: (g) => (g >= 15 ? 'red' : g >= 8 ? 'amber' : 'green'),
     mechanics: (g) => `At ${g}% grade, cardiac output, 3–4× coronary flow, and minute ventilation scale sharply. Nitric oxide (NO) and post-walk mast-cell histamine (H1/H2) dilate leg vessels by ~20% for 2–4 hours.`,
     benefit: 'High-efficiency VO2max stimulus; lowers resting systolic blood pressure by 5–12 mmHg chronically.',
@@ -215,7 +216,7 @@ const BODY_PARTS = [
     name: 'Thermoregulation & Skin',
     shortName: 'Heat & Skin',
     labelSide: 'right',
-    cx: 162, cy: 96,
+    cx: 184, cy: 114, labelY: 108,
     getStatus: (g) => (g >= 12 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Human uphill muscle efficiency plateaus at ~24.3%, turning 75%–82% of gross energy directly into internal body heat (520–984 W at 20%).`,
     benefit: 'Stimulates plasma volume expansion within 1–3 days and improves heat-dissipation capacity.',
@@ -227,7 +228,7 @@ const BODY_PARTS = [
     name: 'Spine, Core & Pelvic Floor',
     shortName: 'Spine & Core',
     labelSide: 'right',
-    cx: 120, cy: 145,
+    cx: 150, cy: 156, labelY: 158,
     getStatus: (g) => (g >= 15 ? 'amber' : 'green'),
     mechanics: (g) => `Mild forward trunk hinge engages lumbar paravertebrals and obliques; thoracic axial rotation increases to counter-rotate against leg drive. Pelvic floor avoids running impact.`,
     benefit: 'Protects pelvic floor vs running (44% UI prevalence in runners); unloaded 5%–10% builds postural endurance.',
@@ -239,7 +240,7 @@ const BODY_PARTS = [
     name: 'Hips & Glutes',
     shortName: 'Hips',
     labelSide: 'left',
-    cx: 120, cy: 188,
+    cx: 127, cy: 196, labelY: 196,
     getStatus: (g) => (g >= 15 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Hip flexion more than doubles at foot strike (18°→42°+ by +8°). Gluteus maximus power surges +140% to +175% at +9° to haul the torso upward.`,
     benefit: 'Premier low-impact posterior-chain strengthening for gluteus maximus and medius.',
@@ -251,7 +252,7 @@ const BODY_PARTS = [
     name: 'Thighs (Quads & Hamstrings)',
     shortName: 'Thighs',
     labelSide: 'left',
-    cx: 96, cy: 235,
+    cx: 130, cy: 238, labelY: 238,
     getStatus: (g) => (g >= 10 ? 'amber' : 'green'),
     mechanics: (g) => `Hamstring power surges +200% to +230% while vastus lateralis/medialis stay active longer through stance to extend the flexed knee.`,
     benefit: 'Activates AMPK for insulin-independent GLUT4 glucose uptake (4-hour sugar sponge) and releases anti-inflammatory IL-6.',
@@ -263,7 +264,7 @@ const BODY_PARTS = [
     name: 'Knees (Medial & Patellofemoral)',
     shortName: 'Knees',
     labelSide: 'right',
-    cx: 144, cy: 278,
+    cx: 169, cy: 280, labelY: 280,
     getStatus: (g) => (g >= 15 ? 'amber' : 'green'),
     mechanics: (g) => `Foot impact shock drops 53%–59% vs isocaloric jogging and medial knee abduction torque (KAM) drops 32%–43% by 20%. However, deeper stance flexion raises patellar tendon load (+0.37 BW at +8°).`,
     benefit: 'GREEN ZONE for medial knee OA and obesity when performed at slow-to-moderate speeds (5%–14%).',
@@ -275,7 +276,7 @@ const BODY_PARTS = [
     name: 'Calves & Shins',
     shortName: 'Calves',
     labelSide: 'left',
-    cx: 96, cy: 330,
+    cx: 128, cy: 318, labelY: 318,
     getStatus: (g) => (g >= 12 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Soleus trunk power surges +300% and accounts for the largest share of uphill energy cost alongside vastus lateralis. Shin (tibialis anterior) braking stays lower than jogging.`,
     benefit: 'Builds powerful plantarflexor endurance and drives the skeletal muscle venous pump.',
@@ -287,7 +288,7 @@ const BODY_PARTS = [
     name: 'Achilles Tendon',
     shortName: 'Achilles',
     labelSide: 'right',
-    cx: 144, cy: 368,
+    cx: 168, cy: 353, labelY: 344,
     getStatus: (g) => (g >= 10 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Deep repetitive ankle dorsiflexion drives peak Achilles tension to ~4.0× BW (+43% vs flat at 20% grade) and compresses the insertional heel attachment.`,
     benefit: 'Progressive loading (4.5%–6.5% strain) thickens collagen over ≥12 weeks.',
@@ -299,7 +300,7 @@ const BODY_PARTS = [
     name: 'Foot Arch, Plantar Fascia & Hallux',
     shortName: 'Foot & Arch',
     labelSide: 'right',
-    cx: 120, cy: 398,
+    cx: 173, cy: 374, labelY: 378,
     getStatus: (g) => (g >= 12 ? 'red' : g >= 5 ? 'amber' : 'green'),
     mechanics: (g) => `Heel pressure drops (~27%) while load shifts to the lateral arch and forefoot. Midtarsal work rises +21% and the plantar fascia undergoes strong windlass stretch.`,
     benefit: 'Strengthens intrinsic foot arch muscles over 6–8 weeks.',
@@ -2785,97 +2786,142 @@ export default function App() {
                   <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> High Strain</span>
                 </div>
 
-                <svg viewBox="-64 0 368 424" className="w-full max-w-[350px] h-auto select-none">
-                  <defs>
-                    <linearGradient id="body-sil-grad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={darkMode ? '#334155' : '#e2e8f0'} />
-                      <stop offset="100%" stopColor={darkMode ? '#1e293b' : '#cbd5e1'} />
-                    </linearGradient>
-                  </defs>
-                  {/* Clean Stylized Anatomical Silhouette */}
-                  <g fill="url(#body-sil-grad)" stroke={darkMode ? '#64748b' : '#94a3b8'} strokeWidth="1.5" strokeLinejoin="round">
-                    {/* Head */}
-                    <circle cx="120" cy="36" r="22" />
-                    {/* Neck */}
-                    <rect x="112" y="57" width="16" height="15" rx="5" />
-                    {/* Torso */}
-                    <path d="M84,76 Q120,66 156,76 L151,148 Q148,166 146,176 Q120,186 94,176 Q92,166 89,148 Z" />
-                    {/* Left Arm */}
-                    <path d="M84,76 Q74,80 71,92 L58,154 Q57,161 64,162 Q70,162 72,155 L88,104 Z" />
-                    {/* Right Arm */}
-                    <path d="M156,76 Q166,80 169,92 L182,154 Q183,161 176,162 Q170,162 168,155 L152,104 Z" />
-                    {/* Pelvis / Hips */}
-                    <path d="M92,175 L148,175 Q155,192 152,208 Q120,214 88,208 Q85,192 92,175 Z" />
-                    {/* Left Leg */}
-                    <path d="M88,206 L114,206 Q116,250 112,292 Q114,335 106,385 L90,385 Q82,335 84,292 Q80,250 88,206 Z" />
-                    {/* Right Leg */}
-                    <path d="M126,206 L152,206 Q160,250 156,292 Q158,335 150,385 L134,385 Q126,335 128,292 Q124,250 126,206 Z" />
-                    {/* Feet */}
-                    <ellipse cx="97" cy="396" rx="15" ry="7" />
-                    <ellipse cx="143" cy="396" rx="15" ry="7" />
-                  </g>
+                {/* Framed Studio Anatomical Viewport */}
+                <div className="relative w-full max-w-[350px] aspect-[3/4] rounded-2xl overflow-hidden bg-[#090f1d] border border-slate-800/90 shadow-lg shadow-slate-950/25">
+                  <img
+                    src={bodyAnatomyImg}
+                    alt="Front-facing anatomical human body showing incline walking biomechanics hotspots"
+                    className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
+                  />
+                  {/* Subtle top/bottom vignette to blend cleanly into studio frame */}
+                  <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background:
+                        'radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(9,15,29,0.52) 100%)'
+                    }}
+                  />
 
-                  {/* Clickable Pulsing Nodes with Inline Callout Labels */}
-                  {BODY_PARTS.map((part) => {
-                    const status = part.getStatus(explorerGrade);
-                    const fill = status === 'green' ? '#10b981' : status === 'amber' ? '#f59e0b' : '#f43f5e';
-                    const isSelected = part.id === selectedPartId;
-                    const isLeft = part.labelSide === 'left';
-                    const lineEndX = isLeft ? 48 : 192;
-                    const textX = isLeft ? 43 : 197;
-                    const textAnchor = isLeft ? 'end' : 'start';
+                  <svg
+                    viewBox="0 0 300 400"
+                    className="absolute inset-0 w-full h-full select-none"
+                    role="group"
+                    aria-label="Interactive anatomical hotspots"
+                  >
+                    {/* Subtle spine & midline guide */}
+                    <line
+                      x1="150"
+                      y1="30"
+                      x2="150"
+                      y2="378"
+                      stroke="rgba(148,163,184,0.14)"
+                      strokeWidth="0.75"
+                      strokeDasharray="2 3"
+                    />
 
-                    return (
-                      <g
-                        key={part.id}
-                        onClick={() => setSelectedPartId(part.id)}
-                        className="cursor-pointer"
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Inspect ${part.name}`}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelectedPartId(part.id);
-                          }
-                        }}
-                      >
-                        <title>{`${part.name} — ${status === 'green' ? 'Protected' : status === 'amber' ? 'High Benefit' : 'High Strain'}`}</title>
-                        <line
-                          x1={part.cx}
-                          y1={part.cy}
-                          x2={lineEndX}
-                          y2={part.cy}
-                          stroke={isSelected ? fill : darkMode ? '#475569' : '#94a3b8'}
-                          strokeWidth={isSelected ? 1.8 : 1}
-                          strokeDasharray={isSelected ? undefined : '2 2'}
-                          opacity={isSelected ? 0.95 : 0.65}
-                        />
-                        <text
-                          x={textX}
-                          y={part.cy + 3.5}
-                          textAnchor={textAnchor}
-                          fontSize="11"
-                          fontWeight={isSelected ? '800' : '600'}
-                          fill={isSelected ? fill : darkMode ? '#cbd5e1' : '#334155'}
+                    {/* Interactive Hotspots + Leader Lines + Callout Labels */}
+                    {BODY_PARTS.map((part) => {
+                      const status = part.getStatus(explorerGrade);
+                      const fill = status === 'green' ? '#10b981' : status === 'amber' ? '#f59e0b' : '#f43f5e';
+                      const isSelected = part.id === selectedPartId;
+                      const isLeft = part.labelSide === 'left';
+                      const ly = part.labelY ?? part.cy;
+                      const elbowX = isLeft ? 82 : 218;
+                      const lineEndX = isLeft ? 74 : 226;
+                      const textX = isLeft ? 69 : 231;
+                      const textAnchor = isLeft ? 'end' : 'start';
+
+                      return (
+                        <g
+                          key={part.id}
+                          onClick={() => setSelectedPartId(part.id)}
+                          className="cursor-pointer group"
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Inspect ${part.name}`}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedPartId(part.id);
+                            }
+                          }}
                         >
-                          {part.shortName}
-                        </text>
-                        {isSelected && (
-                          <circle cx={part.cx} cy={part.cy} r="15" fill={fill} className="body-node-pulse" />
-                        )}
-                        <circle
-                          cx={part.cx}
-                          cy={part.cy}
-                          r={isSelected ? 9.5 : 7}
-                          fill={fill}
-                          stroke="#ffffff"
-                          strokeWidth="2.5"
-                        />
-                      </g>
-                    );
-                  })}
-                </svg>
+                          <title>{`${part.name} — ${status === 'green' ? 'Protected' : status === 'amber' ? 'High Benefit' : 'High Strain'}`}</title>
+
+                          {/* Angled leader line from joint to edge label */}
+                          <polyline
+                            points={`${part.cx},${part.cy} ${elbowX},${ly} ${lineEndX},${ly}`}
+                            fill="none"
+                            stroke={isSelected ? fill : 'rgba(203,213,225,0.48)'}
+                            strokeWidth={isSelected ? 1.5 : 0.9}
+                            strokeDasharray={isSelected ? undefined : '2 2'}
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                          />
+
+                          {/* Small terminal dot on label side */}
+                          <circle
+                            cx={lineEndX}
+                            cy={ly}
+                            r={isSelected ? 2 : 1.3}
+                            fill={isSelected ? fill : 'rgba(203,213,225,0.65)'}
+                          />
+
+                          {/* Callout label with dark backing halo for crisp legibility */}
+                          <text
+                            x={textX}
+                            y={ly + 3.2}
+                            textAnchor={textAnchor}
+                            fontSize={isSelected ? '9.6' : '8.8'}
+                            fontWeight={isSelected ? '800' : '600'}
+                            fill={isSelected ? '#ffffff' : '#cbd5e1'}
+                            stroke="#090f1d"
+                            strokeWidth="3"
+                            paintOrder="stroke"
+                            strokeLinejoin="round"
+                          >
+                            {part.shortName}
+                          </text>
+
+                          {/* Soft outer pulse ring on selected hotspot */}
+                          {isSelected && (
+                            <circle
+                              cx={part.cx}
+                              cy={part.cy}
+                              r="13"
+                              fill={fill}
+                              className="body-node-pulse"
+                            />
+                          )}
+
+                          {/* Translucent halo */}
+                          <circle
+                            cx={part.cx}
+                            cy={part.cy}
+                            r={isSelected ? 8.5 : 6.2}
+                            fill={fill}
+                            fillOpacity={isSelected ? 0.34 : 0.22}
+                          />
+
+                          {/* Crisp core hotspot pin */}
+                          <circle
+                            cx={part.cx}
+                            cy={part.cy}
+                            r={isSelected ? 5.2 : 3.9}
+                            fill={fill}
+                            stroke="#ffffff"
+                            strokeWidth={isSelected ? 1.9 : 1.3}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  {/* Active Grade Overlay Chip */}
+                  <div className="absolute top-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-950/80 border border-white/12 backdrop-blur-md text-[10px] font-bold text-slate-200 whitespace-nowrap pointer-events-none">
+                    Grade: <span className="text-emerald-400">{explorerGrade}%</span> • Tap any region
+                  </div>
+                </div>
               </section>
 
               {/* Inspector Panel & Benefits Comparison */}
