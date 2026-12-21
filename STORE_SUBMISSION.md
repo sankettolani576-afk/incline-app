@@ -14,7 +14,7 @@ This kit contains everything ready in this repository to submit **InclineIQ** to
 | **Bundle ID / Application ID** | `app.inclineiq.clinical` (matches `capacitor.config.json`) |
 | **Live Web App URL** | `https://inclineiq-app.cloud.run` |
 | **Privacy Policy URL** | `https://inclineiq-app.cloud.run/privacy.html` (also `/privacy`) |
-| **Support Email** | `hraamabc@gmail.com` |
+| **Support Email** | `sankettolani.aimers@outlook.com` |
 | **Category** | Health & Fitness |
 | **Price** | Free |
 | **In-App Account Deletion** | Included in app footer (**Delete Account & Data**) when signed in (required by Apple Guideline 5.1.1(v) & Google Play policy) |
@@ -82,7 +82,7 @@ Use these exact disclosures matching InclineIQ's actual behavior:
   - **Health & Fitness (self-entered):** age, sex, body weight, fitness tier/VO2max, screening selections, readiness metrics, check-ins, workouts, and goals — App functionality & personalization only.
 - **Data NOT Collected:** No location tracking, no contacts, no advertising ID, no third-party ad SDKs, no data selling.
 - **Encryption:** All cloud data encrypted in transit (HTTPS/TLS).
-- **Deletion:** Users can delete all local & cloud data and remove their account directly in-app via the footer **Delete Account & Data** link (or request deletion via `hraamabc@gmail.com`).
+- **Deletion:** Users can delete all local & cloud data and remove their account directly in-app via the footer **Delete Account & Data** link (or request deletion via `sankettolani.aimers@outlook.com`).
 - **Content / Age Rating:** Everyone / `4+` (Health & Fitness educational tool, no violence/UGC/ads).
 
 ---

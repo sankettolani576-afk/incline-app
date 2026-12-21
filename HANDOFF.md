@@ -16,7 +16,7 @@ Use this document to resume full context for **InclineIQ** in a different Antigr
 | **Default Cloud Run URL** | `https://inclineiq-869914078551.asia-southeast1.run.app` |
 | **Vercel URL (auto-deploys from `main`)** | `https://incline-app-seven.vercel.app/` |
 | **Live Privacy Policy** | `https://inclineiq-app.cloud.run/privacy.html` (also `/privacy`) |
-| **Support Contact** | `hraamabc@gmail.com` |
+| **Support Contact** | `sankettolani.aimers@outlook.com` |
 
 ---
 

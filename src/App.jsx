@@ -4308,7 +4308,7 @@ export default function App() {
             Privacy Policy
           </a>
           <a
-            href="mailto:hraamabc@gmail.com"
+            href="mailto:sankettolani.aimers@outlook.com"
             className="font-medium hover:text-indigo-500 transition"
           >
             Support
