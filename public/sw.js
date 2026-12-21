@@ -1,5 +1,13 @@
-const CACHE_NAME = 'inclineiq-v2';
-const CORE_ASSETS = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
+const CACHE_NAME = 'inclineiq-v3';
+const CORE_ASSETS = [
+  '/',
+  '/index.html',
+  '/privacy.html',
+  '/favicon.svg',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

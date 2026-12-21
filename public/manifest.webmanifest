@@ -2,7 +2,7 @@
   "id": "/",
   "name": "InclineIQ — Clinical Incline Treadmill Analyzer",
   "short_name": "InclineIQ",
-  "description": "Evidence-based incline treadmill walking analyzer, safety screener, future goal planner, and guided walk timer.",
+  "description": "Evidence-based incline treadmill walking analyzer, safety screener, future goal planner, and voice-coached walk timer.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -12,10 +12,22 @@
   "categories": ["health", "fitness", "medical"],
   "icons": [
     {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "shortcuts": [
@@ -23,19 +35,19 @@
       "name": "Incline Analyzer & Timer",
       "short_name": "Analyzer",
       "url": "/?tab=analyzer",
-      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Body Explorer",
       "short_name": "Body",
       "url": "/?tab=explorer",
-      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Daily Check & Workouts",
       "short_name": "Daily",
       "url": "/?tab=progression",
-      "icons": [{ "src": "/favicon.svg", "sizes": "any" }]
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

@@ -74,6 +74,7 @@ import {
   collection,
   query,
   where,
+  getDocs,
   onSnapshot,
   serverTimestamp,
   writeBatch
@@ -83,6 +84,7 @@ import {
   db,
   signInWithGoogle,
   signOutUser,
+  deleteCurrentAccount,
   handleFirestoreError,
   OperationType
 } from './firebase';
@@ -1000,6 +1002,65 @@ export default function App() {
       setAuthError('');
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Could not sign out.');
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    const activeUser = auth.currentUser;
+    if (!activeUser) return;
+    const confirmed = window.confirm(
+      'Permanently delete your InclineIQ account and ALL synced cloud & local data (profile, check-ins, workouts, and goals)? This cannot be undone.'
+    );
+    if (!confirmed) return;
+
+    const uid = activeUser.uid;
+    try {
+      setAuthError('');
+      setSyncStatus('saving');
+
+      const [workoutsSnap, checkInsSnap] = await Promise.all([
+        getDocs(query(collection(db, 'workouts'), where('ownerId', '==', uid))),
+        getDocs(query(collection(db, 'checkIns'), where('ownerId', '==', uid)))
+      ]);
+
+      const refsToDelete = [
+        ...workoutsSnap.docs.map((d) => d.ref),
+        ...checkInsSnap.docs.map((d) => d.ref)
+      ];
+
+      for (let i = 0; i < refsToDelete.length; i += 400) {
+        const batch = writeBatch(db);
+        refsToDelete.slice(i, i + 400).forEach((ref) => batch.delete(ref));
+        await batch.commit();
+      }
+
+      await deleteDoc(doc(db, 'userProfiles', uid)).catch(() => {});
+
+      await deleteCurrentAccount();
+
+      Object.keys(localStorage).forEach((k) => {
+        if (k.startsWith('inclineiq_')) localStorage.removeItem(k);
+      });
+      setTrafficLogs([]);
+      setWorkoutLogs([]);
+      setCompletedMilestones([]);
+      setCompletedWeeks([]);
+      setSyncStatus('idle');
+      window.alert('Your InclineIQ account and all synced data have been permanently deleted.');
+    } catch (err) {
+      setSyncStatus('idle');
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'auth/requires-recent-login') {
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith('inclineiq_')) localStorage.removeItem(k);
+        });
+        setTrafficLogs([]);
+        setWorkoutLogs([]);
+        setAuthError(
+          'Your synced cloud data was deleted. For security, please sign out, sign back in, and click "Delete Account & Data" again to finish removing your login.'
+        );
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Could not delete account. Please try again.');
+      }
     }
   };
 
@@ -4236,7 +4297,32 @@ export default function App() {
       <footer className={`max-w-7xl mx-auto px-4 mt-4 pt-5 pb-6 border-t text-center text-[11px] leading-relaxed ${
         darkMode ? 'border-slate-800/80 text-slate-400' : 'border-slate-200/80 text-slate-500'
       }`}>
-        Educational estimation tool based on ACSM, FRIEND Registry 2022, ACOG, AHA/ACC, and IWGDF clinical literature. Not a substitute for medical diagnosis or individualized physician clearance.
+        <p>
+          Educational estimation tool based on ACSM, FRIEND Registry 2022, ACOG, AHA/ACC, and IWGDF clinical literature. Not a substitute for medical diagnosis or individualized physician clearance.
+        </p>
+        <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+          <a
+            href="/privacy.html"
+            className="font-medium underline underline-offset-2 hover:text-indigo-500 transition"
+          >
+            Privacy Policy
+          </a>
+          <a
+            href="mailto:hraamabc@gmail.com"
+            className="font-medium hover:text-indigo-500 transition"
+          >
+            Support
+          </a>
+          {user && (
+            <button
+              type="button"
+              onClick={handleDeleteAccount}
+              className="font-medium text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 underline underline-offset-2 cursor-pointer transition"
+            >
+              Delete Account &amp; Data
+            </button>
+          )}
+        </div>
       </footer>
 
       {/* ====================================================================

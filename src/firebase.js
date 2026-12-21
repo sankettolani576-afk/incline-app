@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, deleteUser } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -61,4 +61,9 @@ export async function signInWithGoogle() {
 
 export async function signOutUser() {
   await signOut(auth);
+}
+
+export async function deleteCurrentAccount() {
+  if (!auth.currentUser) return;
+  await deleteUser(auth.currentUser);
 }

@@ -34,7 +34,8 @@ const server = http.createServer((req, res) => {
   }
 
   const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
-  let filePath = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
+  const mappedPath = safePath === '/' ? 'index.html' : safePath === '/privacy' ? 'privacy.html' : safePath;
+  let filePath = path.join(DIST_DIR, mappedPath);
 
   if (!filePath.startsWith(DIST_DIR)) {
     res.writeHead(403);

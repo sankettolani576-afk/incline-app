@@ -22,3 +22,20 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Mobile builds & signing credentials
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/captures/
+ios/App/build/
+ios/App/Pods/
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+bun.lock
