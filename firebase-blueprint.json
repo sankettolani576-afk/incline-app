@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile & Training Plan",
+      "description": "Private per-user screening profile, simulator settings, goal roadmap progress, and readiness scores.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner Firebase Auth UID (immutable)", "maxLength": 128 },
+        "displayName": { "type": "string", "description": "User display name", "maxLength": 100 },
+        "age": { "type": "number", "description": "Age in years (8-89)" },
+        "sex": { "type": "string", "description": "male or female", "maxLength": 10 },
+        "weightKg": { "type": "number", "description": "Body weight in kg (35-150)" },
+        "unitSystem": { "type": "string", "description": "metric or imperial", "maxLength": 10 },
+        "fitnessTierId": { "type": "string", "description": "Selected fitness tier ID", "maxLength": 20 },
+        "customVO2": { "type": "string", "description": "Optional custom VO2max string", "maxLength": 10 },
+        "habitualActive": { "type": "boolean", "description": "Habitually active flag" },
+        "knownDisease": { "type": "boolean", "description": "Known CV/metabolic/renal disease flag" },
+        "selectedSymptoms": { "type": "array", "description": "Selected red-flag symptom IDs (max 15)" },
+        "selectedMeds": { "type": "array", "description": "Selected medication IDs (max 15)" },
+        "selectedConditions": { "type": "array", "description": "Selected health condition IDs (max 30)" },
+        "inclinePct": { "type": "number", "description": "Current simulator incline % (0-25)" },
+        "speedKmh": { "type": "number", "description": "Current simulator speed km/h (2-6)" },
+        "goalPresetId": { "type": "string", "description": "Selected future goal preset ID", "maxLength": 30 },
+        "goalIncline": { "type": "number", "description": "Target goal incline % (0-25)" },
+        "goalSpeed": { "type": "number", "description": "Target goal speed km/h (2-6)" },
+        "goalDuration": { "type": "number", "description": "Target goal duration min (1-120)" },
+        "goalFrequency": { "type": "number", "description": "Target goal sessions per week (1-7)" },
+        "completedMilestones": { "type": "array", "description": "Completed milestone IDs (max 20)" },
+        "completedWeeks": { "type": "array", "description": "Completed roadmap week numbers (max 40)" },
+        "readiness": { "type": "object", "description": "Objective readiness self-test scores" },
+        "updatedAt": { "type": "string", "description": "Firestore server timestamp" }
+      },
+      "required": ["uid", "age", "sex", "weightKg", "unitSystem", "inclinePct", "speedKmh", "updatedAt"]
+    },
+    "Workout": {
+      "title": "Logged Incline Workout",
+      "description": "Completed incline treadmill walk logged by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID (immutable)", "maxLength": 128 },
+        "date": { "type": "string", "description": "Display date label", "maxLength": 40 },
+        "incline": { "type": "number", "description": "Incline grade % (0-25)" },
+        "speed": { "type": "number", "description": "Speed km/h (1-10)" },
+        "durationMin": { "type": "number", "description": "Duration in minutes (1-240)" },
+        "kcal": { "type": "number", "description": "Estimated kcal burned (0-5000)" },
+        "verticalM": { "type": "number", "description": "Estimated vertical meters climbed (0-10000)" },
+        "source": { "type": "string", "description": "Entry source label", "maxLength": 40 },
+        "createdAt": { "type": "string", "description": "Firestore server timestamp (immutable)" }
+      },
+      "required": ["ownerId", "date", "incline", "speed", "durationMin", "kcal", "verticalM", "source", "createdAt"]
+    },
+    "CheckIn": {
+      "title": "Daily Traffic-Light Check-In",
+      "description": "Daily morning stiffness, pain, and systemic autoregulation check-in.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID (immutable)", "maxLength": 128 },
+        "date": { "type": "string", "description": "Display date label", "maxLength": 40 },
+        "status": { "type": "string", "description": "green, yellow, or red", "maxLength": 10 },
+        "pain": { "type": "number", "description": "During-walk pain score (0-10)" },
+        "morning": { "type": "string", "description": "none, mild, or severe", "maxLength": 10 },
+        "incline": { "type": "number", "description": "Incline % at check-in (0-25)" },
+        "createdAt": { "type": "string", "description": "Firestore server timestamp (immutable)" }
+      },
+      "required": ["ownerId", "date", "status", "pain", "morning", "incline", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private user screening, simulator settings, goal progress, and readiness scores."
+    },
+    "/workouts/{workoutId}": {
+      "schema": "Workout",
+      "description": "Per-user logged incline walking sessions."
+    },
+    "/checkIns/{checkInId}": {
+      "schema": "CheckIn",
+      "description": "Per-user daily Traffic-Light autoregulation check-ins."
+    }
+  }
+}

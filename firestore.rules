@@ -1,0 +1,162 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection userProfiles (ID: {userId} == request.auth.uid)
+//   Fields: uid (string, immutable), displayName (optional string <= 100),
+//   age (number 8..89), sex ('male'|'female'), weightKg (number 35..150),
+//   unitSystem ('metric'|'imperial'), fitnessTierId (optional string <= 20),
+//   customVO2 (optional string <= 10), habitualActive (optional bool),
+//   knownDisease (optional bool), selectedSymptoms (optional list <= 15),
+//   selectedMeds (optional list <= 15), selectedConditions (optional list <= 30),
+//   inclinePct (number 0..25), speedKmh (number 2..6),
+//   goalPresetId (optional string <= 30), goalIncline (optional number 0..25),
+//   goalSpeed (optional number 2..6), goalDuration (optional number 1..120),
+//   goalFrequency (optional number 1..7), completedMilestones (optional list <= 20),
+//   completedWeeks (optional list <= 40), readiness (optional map <= 12 keys),
+//   updatedAt (timestamp)
+// - Collection workouts (ID: auto/client string)
+//   Fields: ownerId (string, immutable == request.auth.uid), date (string <= 40),
+//   incline (number 0..25), speed (number 1..10), durationMin (number 1..240),
+//   kcal (number 0..5000), verticalM (number 0..10000), source (string <= 40),
+//   createdAt (timestamp, immutable)
+// - Collection checkIns (ID: auto/client string)
+//   Fields: ownerId (string, immutable == request.auth.uid), date (string <= 40),
+//   status ('green'|'yellow'|'red'), pain (number 0..10),
+//   morning ('none'|'mild'|'severe'), incline (number 0..25),
+//   createdAt (timestamp, immutable)
+//
+// Access Matrix:
+// - /userProfiles/{userId} -> get/delete: owner only; list: denied; create/update: owner only with isValidUserProfile
+// - /workouts/{workoutId}    -> get/list/delete: owner only (ownerId == request.auth.uid); create/update: owner only with isValidWorkout
+// - /checkIns/{checkInId}    -> get/list/delete: owner only (ownerId == request.auth.uid); create/update: owner only with isValidCheckIn
+// - All other paths          -> denied by default
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNumInRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidUserProfile(data) {
+      let allowed = [
+        'uid', 'displayName', 'age', 'sex', 'weightKg', 'unitSystem',
+        'fitnessTierId', 'customVO2', 'habitualActive', 'knownDisease',
+        'selectedSymptoms', 'selectedMeds', 'selectedConditions',
+        'inclinePct', 'speedKmh', 'goalPresetId', 'goalIncline',
+        'goalSpeed', 'goalDuration', 'goalFrequency',
+        'completedMilestones', 'completedWeeks', 'readiness', 'updatedAt'
+      ];
+      let required = ['uid', 'age', 'sex', 'weightKg', 'unitSystem', 'inclinePct', 'speedKmh', 'updatedAt'];
+      return data.keys().hasAll(required)
+        && data.keys().hasOnly(allowed)
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && (!('displayName' in data) || isValidString(data.displayName, 100))
+        && isNumInRange(data.age, 8, 89)
+        && data.sex in ['male', 'female']
+        && isNumInRange(data.weightKg, 35, 150)
+        && data.unitSystem in ['metric', 'imperial']
+        && (!('fitnessTierId' in data) || isValidString(data.fitnessTierId, 20))
+        && (!('customVO2' in data) || isValidString(data.customVO2, 10))
+        && (!('habitualActive' in data) || data.habitualActive is bool)
+        && (!('knownDisease' in data) || data.knownDisease is bool)
+        && (!('selectedSymptoms' in data) || (data.selectedSymptoms is list && data.selectedSymptoms.size() <= 15))
+        && (!('selectedMeds' in data) || (data.selectedMeds is list && data.selectedMeds.size() <= 15))
+        && (!('selectedConditions' in data) || (data.selectedConditions is list && data.selectedConditions.size() <= 30))
+        && isNumInRange(data.inclinePct, 0, 25)
+        && isNumInRange(data.speedKmh, 2, 6)
+        && (!('goalPresetId' in data) || isValidString(data.goalPresetId, 30))
+        && (!('goalIncline' in data) || isNumInRange(data.goalIncline, 0, 25))
+        && (!('goalSpeed' in data) || isNumInRange(data.goalSpeed, 2, 6))
+        && (!('goalDuration' in data) || isNumInRange(data.goalDuration, 1, 120))
+        && (!('goalFrequency' in data) || isNumInRange(data.goalFrequency, 1, 7))
+        && (!('completedMilestones' in data) || (data.completedMilestones is list && data.completedMilestones.size() <= 20))
+        && (!('completedWeeks' in data) || (data.completedWeeks is list && data.completedWeeks.size() <= 40))
+        && (!('readiness' in data) || (data.readiness is map && data.readiness.keys().size() <= 12))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkout(data) {
+      let allowed = ['ownerId', 'date', 'incline', 'speed', 'durationMin', 'kcal', 'verticalM', 'source', 'createdAt'];
+      return data.keys().hasAll(allowed)
+        && data.keys().hasOnly(allowed)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && isValidString(data.date, 40)
+        && isNumInRange(data.incline, 0, 25)
+        && isNumInRange(data.speed, 1, 10)
+        && isNumInRange(data.durationMin, 1, 240)
+        && isNumInRange(data.kcal, 0, 5000)
+        && isNumInRange(data.verticalM, 0, 10000)
+        && isValidString(data.source, 40)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCheckIn(data) {
+      let allowed = ['ownerId', 'date', 'status', 'pain', 'morning', 'incline', 'createdAt'];
+      return data.keys().hasAll(allowed)
+        && data.keys().hasOnly(allowed)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && isValidString(data.date, 40)
+        && data.status in ['green', 'yellow', 'red']
+        && isNumInRange(data.pain, 0, 10)
+        && data.morning in ['none', 'mild', 'severe']
+        && isNumInRange(data.incline, 0, 25)
+        && data.createdAt is timestamp;
+    }
+
+    match /userProfiles/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid']);
+    }
+
+    match /workouts/{workoutId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidWorkout(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidWorkout(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /checkIns/{checkInId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCheckIn(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidCheckIn(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

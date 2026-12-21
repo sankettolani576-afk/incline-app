@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "famous-hash-wdrm3",
+    "production": "famous-hash-wdrm3"
+  }
+}

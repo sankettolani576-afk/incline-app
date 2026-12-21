@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ShieldAlert,
   Activity,
@@ -66,6 +66,27 @@ import WorkoutAnalytics from './components/WorkoutAnalytics';
 import CommandPalette from './components/CommandPalette';
 import inclineHeroImg from './assets/incline-hero.jpg';
 import bodyAnatomyImg from './assets/body-anatomy.jpg';
+import { onAuthStateChanged } from 'firebase/auth';
+import {
+  doc,
+  setDoc,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  onSnapshot,
+  serverTimestamp,
+  writeBatch
+} from 'firebase/firestore';
+import {
+  auth,
+  db,
+  signInWithGoogle,
+  signOutUser,
+  handleFirestoreError,
+  OperationType
+} from './firebase';
+import { AuthHeaderButton, AuthNoticeBanner } from './components/AuthControls';
 import {
   CLIMB_LANDMARKS,
   DEMO_PERSONAS,
@@ -581,6 +602,10 @@ export default function App() {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [copiedKind, setCopiedKind] = useState(''); // '' | 'summary' | 'link'
   const [showWelcome, setShowWelcome] = useState(() => !loadStorage('inclineiq_welcome_dismissed', false));
+  const [user, setUser] = useState(null);
+  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'saving' | 'synced'
+  const [authError, setAuthError] = useState('');
+  const profileHydratedRef = useRef(false);
 
   // Module 1: Screening State
   const [habitualActive, setHabitualActive] = useState(() => loadStorage('inclineiq_active', true));
@@ -709,6 +734,156 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [showPrintModal]);
 
+  // Attach scoped Firestore realtime listeners strictly after Google Sign-In
+  useEffect(() => {
+    let unsubProfile = null;
+    let unsubWorkouts = null;
+    let unsubCheckIns = null;
+
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
+      unsubProfile?.();
+      unsubWorkouts?.();
+      unsubCheckIns?.();
+      unsubProfile = null;
+      unsubWorkouts = null;
+      unsubCheckIns = null;
+      profileHydratedRef.current = false;
+      setUser(u);
+
+      if (!u) {
+        setSyncStatus('idle');
+        return;
+      }
+
+      setAuthError('');
+      setSyncStatus('synced');
+
+      const profileRef = doc(db, 'userProfiles', u.uid);
+      unsubProfile = onSnapshot(
+        profileRef,
+        (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            if (typeof d.age === 'number') setAge(d.age);
+            if (d.sex === 'male' || d.sex === 'female') setSex(d.sex);
+            if (typeof d.weightKg === 'number') setWeightKg(d.weightKg);
+            if (d.unitSystem === 'metric' || d.unitSystem === 'imperial') setUnitSystem(d.unitSystem);
+            if (typeof d.fitnessTierId === 'string') setFitnessTierId(d.fitnessTierId);
+            if (typeof d.customVO2 === 'string') setCustomVO2(d.customVO2);
+            if (typeof d.habitualActive === 'boolean') setHabitualActive(d.habitualActive);
+            if (typeof d.knownDisease === 'boolean') setKnownDisease(d.knownDisease);
+            if (Array.isArray(d.selectedSymptoms)) setSelectedSymptoms(d.selectedSymptoms);
+            if (Array.isArray(d.selectedMeds)) setSelectedMeds(d.selectedMeds);
+            if (Array.isArray(d.selectedConditions)) setSelectedConditions(d.selectedConditions);
+            if (typeof d.inclinePct === 'number') setInclinePct(d.inclinePct);
+            if (typeof d.speedKmh === 'number') setSpeedKmh(d.speedKmh);
+            if (typeof d.goalPresetId === 'string') setGoalPresetId(d.goalPresetId);
+            if (typeof d.goalIncline === 'number') setGoalIncline(d.goalIncline);
+            if (typeof d.goalSpeed === 'number') setGoalSpeed(d.goalSpeed);
+            if (typeof d.goalDuration === 'number') setGoalDuration(d.goalDuration);
+            if (typeof d.goalFrequency === 'number') setGoalFrequency(d.goalFrequency);
+            if (Array.isArray(d.completedMilestones)) setCompletedMilestones(d.completedMilestones);
+            if (Array.isArray(d.completedWeeks)) setCompletedWeeks(d.completedWeeks);
+            if (d.readiness && typeof d.readiness === 'object') setReadiness((prev) => ({ ...prev, ...d.readiness }));
+          }
+          profileHydratedRef.current = true;
+        },
+        (err) => handleFirestoreError(err, OperationType.GET, `userProfiles/${u.uid}`)
+      );
+
+      const workoutsQ = query(collection(db, 'workouts'), where('ownerId', '==', u.uid));
+      unsubWorkouts = onSnapshot(
+        workoutsQ,
+        (snap) => {
+          const rows = snap.docs
+            .map((ds) => {
+              const d = ds.data();
+              const tsMs = d.createdAt?.toMillis ? d.createdAt.toMillis() : Number(ds.id) || 0;
+              return { id: ds.id, tsMs, ...d };
+            })
+            .sort((a, b) => b.tsMs - a.tsMs);
+          setWorkoutLogs(rows);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'workouts')
+      );
+
+      const checkInsQ = query(collection(db, 'checkIns'), where('ownerId', '==', u.uid));
+      unsubCheckIns = onSnapshot(
+        checkInsQ,
+        (snap) => {
+          const rows = snap.docs
+            .map((ds) => {
+              const d = ds.data();
+              const tsMs = d.createdAt?.toMillis ? d.createdAt.toMillis() : Number(ds.id) || 0;
+              return { id: ds.id, tsMs, ...d };
+            })
+            .sort((a, b) => b.tsMs - a.tsMs)
+            .slice(0, 12);
+          setTrafficLogs(rows);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'checkIns')
+      );
+    });
+
+    return () => {
+      unsubAuth();
+      unsubProfile?.();
+      unsubWorkouts?.();
+      unsubCheckIns?.();
+    };
+  }, []);
+
+  // Debounced cloud sync of profile/settings when authenticated & hydrated
+  useEffect(() => {
+    if (!user || !profileHydratedRef.current) return;
+    const timer = window.setTimeout(async () => {
+      const path = `userProfiles/${user.uid}`;
+      try {
+        setSyncStatus('saving');
+        await setDoc(
+          doc(db, 'userProfiles', user.uid),
+          {
+            uid: user.uid,
+            displayName: String(user.displayName || '').slice(0, 100),
+            age: Math.max(8, Math.min(89, Number(age))),
+            sex: sex === 'female' ? 'female' : 'male',
+            weightKg: Math.max(35, Math.min(150, Number(weightKg))),
+            unitSystem: unitSystem === 'imperial' ? 'imperial' : 'metric',
+            fitnessTierId: String(fitnessTierId || 'tier4').slice(0, 20),
+            customVO2: String(customVO2 || '').slice(0, 10),
+            habitualActive: Boolean(habitualActive),
+            knownDisease: Boolean(knownDisease),
+            selectedSymptoms: selectedSymptoms.slice(0, 15),
+            selectedMeds: selectedMeds.slice(0, 15),
+            selectedConditions: selectedConditions.slice(0, 30),
+            inclinePct: Math.max(0, Math.min(25, Number(inclinePct))),
+            speedKmh: Math.max(2, Math.min(6, Number(speedKmh))),
+            goalPresetId: String(goalPresetId || 'steep_20').slice(0, 30),
+            goalIncline: Math.max(0, Math.min(25, Number(goalIncline))),
+            goalSpeed: Math.max(2, Math.min(6, Number(goalSpeed))),
+            goalDuration: Math.max(1, Math.min(120, Number(goalDuration))),
+            goalFrequency: Math.max(1, Math.min(7, Number(goalFrequency))),
+            completedMilestones: completedMilestones.slice(0, 20),
+            completedWeeks: completedWeeks.slice(0, 40),
+            readiness,
+            updatedAt: serverTimestamp()
+          },
+          { merge: true }
+        );
+        setSyncStatus('synced');
+      } catch (err) {
+        setSyncStatus('idle');
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [
+    user, age, sex, weightKg, unitSystem, fitnessTierId, customVO2,
+    habitualActive, knownDisease, selectedSymptoms, selectedMeds, selectedConditions,
+    inclinePct, speedKmh, goalPresetId, goalIncline, goalSpeed, goalDuration,
+    goalFrequency, completedMilestones, completedWeeks, readiness
+  ]);
+
   // Persist to localStorage
   useEffect(() => {
     try {
@@ -803,17 +978,83 @@ export default function App() {
     setShowWelcome(false);
   };
 
-  const handleLogWorkout = (entry) => {
-    const newItem = {
-      id: Date.now(),
-      date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-      ...entry
-    };
-    setWorkoutLogs((prev) => [newItem, ...prev].slice(0, 50));
+  const ensureSignedIn = async () => {
+    if (auth.currentUser) return auth.currentUser;
+    try {
+      setAuthError('');
+      const signedInUser = await signInWithGoogle();
+      return signedInUser;
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign-in was cancelled or blocked.');
+      return null;
+    }
   };
 
-  const handleDeleteWorkout = (id) => {
-    setWorkoutLogs((prev) => prev.filter((w) => w.id !== id));
+  const handleSignInClick = async () => {
+    await ensureSignedIn();
+  };
+
+  const handleSignOutClick = async () => {
+    try {
+      await signOutUser();
+      setAuthError('');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not sign out.');
+    }
+  };
+
+  const handleLogWorkout = async (entry) => {
+    const activeUser = await ensureSignedIn();
+    if (!activeUser) return;
+    const workoutId = `${Date.now()}`;
+    const docData = {
+      ownerId: activeUser.uid,
+      date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      incline: Math.max(0, Math.min(25, Number(entry.incline || 0))),
+      speed: Math.max(1, Math.min(10, Number(entry.speed || 3))),
+      durationMin: Math.max(1, Math.min(240, Number(entry.durationMin || 1))),
+      kcal: Math.max(0, Math.min(5000, Math.round(Number(entry.kcal || 0)))),
+      verticalM: Math.max(0, Math.min(10000, Math.round(Number(entry.verticalM || 0)))),
+      source: String(entry.source || 'Quick Log').slice(0, 40),
+      createdAt: serverTimestamp()
+    };
+    try {
+      setSyncStatus('saving');
+      await setDoc(doc(db, 'workouts', workoutId), docData);
+      setSyncStatus('synced');
+    } catch (err) {
+      setSyncStatus('idle');
+      handleFirestoreError(err, OperationType.CREATE, `workouts/${workoutId}`);
+    }
+  };
+
+  const handleDeleteWorkout = async (id) => {
+    const activeUser = await ensureSignedIn();
+    if (!activeUser) return;
+    const path = `workouts/${id}`;
+    try {
+      setSyncStatus('saving');
+      await deleteDoc(doc(db, 'workouts', String(id)));
+      setSyncStatus('synced');
+    } catch (err) {
+      setSyncStatus('idle');
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  };
+
+  const handleClearWorkouts = async () => {
+    const activeUser = await ensureSignedIn();
+    if (!activeUser) return;
+    try {
+      setSyncStatus('saving');
+      const batch = writeBatch(db);
+      workoutLogs.forEach((w) => batch.delete(doc(db, 'workouts', String(w.id))));
+      await batch.commit();
+      setSyncStatus('synced');
+    } catch (err) {
+      setSyncStatus('idle');
+      handleFirestoreError(err, OperationType.DELETE, 'workouts');
+    }
   };
 
   const handleExportJson = () => {
@@ -1352,16 +1593,42 @@ export default function App() {
     };
   }, [tlMorning, tlPain, tlSystemic]);
 
-  const handleSaveTrafficLog = () => {
-    const entry = {
-      id: Date.now(),
+  const handleSaveTrafficLog = async () => {
+    const activeUser = await ensureSignedIn();
+    if (!activeUser) return;
+    const checkInId = `${Date.now()}`;
+    const docData = {
+      ownerId: activeUser.uid,
       date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
       status: trafficResult.color,
-      pain: tlPain,
-      morning: tlMorning,
-      incline: inclinePct
+      pain: Math.max(0, Math.min(10, Number(tlPain))),
+      morning: tlMorning === 'mild' || tlMorning === 'severe' ? tlMorning : 'none',
+      incline: Math.max(0, Math.min(25, Number(inclinePct))),
+      createdAt: serverTimestamp()
     };
-    setTrafficLogs((prev) => [entry, ...prev].slice(0, 12));
+    try {
+      setSyncStatus('saving');
+      await setDoc(doc(db, 'checkIns', checkInId), docData);
+      setSyncStatus('synced');
+    } catch (err) {
+      setSyncStatus('idle');
+      handleFirestoreError(err, OperationType.CREATE, `checkIns/${checkInId}`);
+    }
+  };
+
+  const handleClearTrafficLogs = async () => {
+    const activeUser = await ensureSignedIn();
+    if (!activeUser) return;
+    try {
+      setSyncStatus('saving');
+      const batch = writeBatch(db);
+      trafficLogs.forEach((l) => batch.delete(doc(db, 'checkIns', String(l.id))));
+      await batch.commit();
+      setSyncStatus('synced');
+    } catch (err) {
+      setSyncStatus('idle');
+      handleFirestoreError(err, OperationType.DELETE, 'checkIns');
+    }
   };
 
   // Toggle helpers
@@ -1536,6 +1803,14 @@ export default function App() {
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+
+            <AuthHeaderButton
+              user={user}
+              syncStatus={syncStatus}
+              onSignIn={handleSignInClick}
+              onSignOut={handleSignOutClick}
+              darkMode={darkMode}
+            />
           </div>
         </div>
 
@@ -1666,6 +1941,12 @@ export default function App() {
             </div>
           </section>
         )}
+
+        <AuthNoticeBanner
+          authError={authError}
+          onDismiss={() => setAuthError('')}
+          darkMode={darkMode}
+        />
 
         {/* Active module panel wrapper for smooth tab fade-slide animation */}
         <div key={activeTab} className="panel-enter space-y-5 sm:space-y-6">
@@ -3639,7 +3920,7 @@ export default function App() {
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-xs font-bold">Recent Check-In Log</p>
                     <button
-                      onClick={() => setTrafficLogs([])}
+                      onClick={handleClearTrafficLogs}
                       className="text-[11px] text-rose-500 hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" /> Clear Log
@@ -3662,7 +3943,7 @@ export default function App() {
             <WorkoutAnalytics
               workoutLogs={workoutLogs}
               onDeleteWorkout={handleDeleteWorkout}
-              onClearWorkouts={() => setWorkoutLogs([])}
+              onClearWorkouts={handleClearWorkouts}
               onExportJson={handleExportJson}
               onImportJson={handleImportJson}
               onQuickLog={() => {

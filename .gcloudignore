@@ -1,0 +1,6 @@
+.git
+.gitignore
+.env*
+MOBILE_BUILD.md
+README.md
+capacitor.config.json
