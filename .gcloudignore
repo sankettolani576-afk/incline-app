@@ -4,3 +4,8 @@
 MOBILE_BUILD.md
 README.md
 capacitor.config.json
+android
+ios
+store-assets
+STORE_SUBMISSION.md
+bun.lock
