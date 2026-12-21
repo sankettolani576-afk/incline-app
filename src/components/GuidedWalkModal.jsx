@@ -15,7 +15,9 @@ import {
   VolumeX,
   Sun,
   Minus,
-  Plus
+  Plus,
+  Mic,
+  MicOff
 } from 'lucide-react';
 import TreadmillRampPreview from './TreadmillRampPreview';
 
@@ -24,6 +26,28 @@ function formatClock(totalSeconds) {
   const mins = Math.floor(s / 60);
   const secs = s % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function speakCoach(text) {
+  try {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.98;
+    u.pitch = 1.0;
+    u.volume = 0.95;
+    window.speechSynthesis.speak(u);
+  } catch {
+    // Speech synthesis unavailable or blocked
+  }
+}
+
+function stopCoachSpeech() {
+  try {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  } catch {
+    // ignore
+  }
 }
 
 function playChime(kind = 'phase') {
@@ -77,6 +101,7 @@ export default function GuidedWalkModal({
   const [liveIncline, setLiveIncline] = useState(safeInitialIncline);
   const [liveSpeed, setLiveSpeed] = useState(speedKmh);
   const [soundOn, setSoundOn] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(true);
   const [wakeOn, setWakeOn] = useState(false);
   const wakeLockRef = useRef(null);
 
@@ -217,24 +242,47 @@ export default function GuidedWalkModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  // Stop speech when modal closes
+  useEffect(() => {
+    if (!open) stopCoachSpeech();
+    return () => stopCoachSpeech();
+  }, [open]);
+
   // Timer tick
   useEffect(() => {
     if (!open || !running || completed) return;
     const id = window.setInterval(() => {
       setElapsedInPhase((prev) => {
-        const curDur = phases[phaseIdx]?.durationSec ?? 60;
-        if (prev + 1 >= curDur) {
+        const curPhase = phases[phaseIdx];
+        const curDur = curPhase?.durationSec ?? 60;
+        const nextElapsed = prev + 1;
+
+        // 60-second remaining cue during longer climb phases
+        if (voiceOn && curPhase?.kind === 'climb' && curDur >= 180 && curDur - nextElapsed === 60) {
+          speakCoach('One minute left in this climb. Keep your hands off the rails and breathe steady.');
+        }
+
+        if (nextElapsed >= curDur) {
           if (phaseIdx < phases.length - 1) {
+            const nxt = phases[phaseIdx + 1];
             if (soundOn) playChime('phase');
+            if (voiceOn && nxt) {
+              const unitWord = unitSystem === 'imperial' ? 'miles per hour' : 'kilometers per hour';
+              const spdVal = unitSystem === 'imperial' ? (nxt.speed * 0.621371).toFixed(1) : nxt.speed.toFixed(1);
+              speakCoach(`${nxt.name}. Set incline to ${nxt.incline} percent and speed to ${spdVal} ${unitWord}.`);
+            }
             setPhaseIdx((p) => p + 1);
             return 0;
           }
           if (soundOn) playChime('done');
+          if (voiceOn) {
+            speakCoach('Walk complete. Great job! Pause five to ten seconds with hands lightly on the rails before stepping off.');
+          }
           setRunning(false);
           setCompleted(true);
           return curDur;
         }
-        return prev + 1;
+        return nextElapsed;
       });
     }, 1000);
     return () => window.clearInterval(id);
@@ -328,6 +376,25 @@ export default function GuidedWalkModal({
           </div>
 
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => {
+                setVoiceOn((v) => {
+                  if (v) stopCoachSpeech();
+                  return !v;
+                });
+              }}
+              aria-label={voiceOn ? 'Disable voice coach' : 'Enable voice coach'}
+              title={voiceOn ? 'Spoken Voice Coach ON' : 'Spoken Voice Coach OFF'}
+              className={`p-2 rounded-xl border transition cursor-pointer ${
+                voiceOn
+                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400'
+                  : darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-400'
+                  : 'bg-slate-100 border-slate-200 text-slate-500'
+              }`}
+            >
+              {voiceOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            </button>
             <button
               onClick={() => setSoundOn((s) => !s)}
               aria-label={soundOn ? 'Mute phase chimes' : 'Enable phase chimes'}
@@ -544,7 +611,19 @@ export default function GuidedWalkModal({
         <div className="flex flex-wrap items-center justify-center gap-2">
           {!completed && (
             <button
-              onClick={() => setRunning((r) => !r)}
+              onClick={() => {
+                setRunning((r) => {
+                  const next = !r;
+                  if (next && voiceOn && elapsedInPhase === 0) {
+                    const unitWord = unitSystem === 'imperial' ? 'miles per hour' : 'kilometers per hour';
+                    const spdVal = unitSystem === 'imperial' ? (activePhase.speed * 0.621371).toFixed(1) : activePhase.speed.toFixed(1);
+                    speakCoach(`Starting ${activePhase.name}. Incline ${activePhase.incline} percent, speed ${spdVal} ${unitWord}.`);
+                  } else if (!next) {
+                    stopCoachSpeech();
+                  }
+                  return next;
+                });
+              }}
               className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-sm font-bold shadow-sm transition cursor-pointer"
             >
               {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}

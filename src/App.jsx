@@ -640,6 +640,7 @@ export default function App() {
   const [goalDuration, setGoalDuration] = useState(() => loadStorage('inclineiq_goal_duration', 11));
   const [goalFrequency, setGoalFrequency] = useState(() => loadStorage('inclineiq_goal_freq', 3));
   const [completedMilestones, setCompletedMilestones] = useState(() => loadStorage('inclineiq_goal_milestones', []));
+  const [completedWeeks, setCompletedWeeks] = useState(() => loadStorage('inclineiq_completed_weeks', []));
 
   // Sync Tailwind v4 class-based dark mode on <html>
   useEffect(() => {
@@ -734,6 +735,7 @@ export default function App() {
       localStorage.setItem('inclineiq_goal_duration', JSON.stringify(goalDuration));
       localStorage.setItem('inclineiq_goal_freq', JSON.stringify(goalFrequency));
       localStorage.setItem('inclineiq_goal_milestones', JSON.stringify(completedMilestones));
+      localStorage.setItem('inclineiq_completed_weeks', JSON.stringify(completedWeeks));
       localStorage.setItem('inclineiq_welcome_dismissed', JSON.stringify(!showWelcome));
     } catch {
       // Ignore storage quota errors
@@ -743,7 +745,7 @@ export default function App() {
     selectedConditions, age, sex, weightKg, fitnessTierId, customVO2,
     inclinePct, speedKmh, readiness, trafficLogs, workoutLogs,
     goalPresetId, goalIncline, goalSpeed, goalDuration, goalFrequency,
-    completedMilestones, showWelcome
+    completedMilestones, completedWeeks, showWelcome
   ]);
 
   // Unit formatting helpers
@@ -797,6 +799,7 @@ export default function App() {
     setGoalDuration(11);
     setGoalFrequency(3);
     setCompletedMilestones([]);
+    setCompletedWeeks([]);
     setShowWelcome(false);
   };
 
@@ -2793,47 +2796,96 @@ export default function App() {
                   </ResponsiveContainer>
                 </div>
 
+                {/* Progress bar for completed roadmap weeks */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold">
+                    Roadmap Progress: <strong className="text-emerald-600 dark:text-emerald-400 metric-num">{completedWeeks.filter((w) => w <= goalAnalysis.estimatedWeeks).length} / {goalAnalysis.estimatedWeeks} weeks</strong>
+                  </span>
+                  {completedWeeks.length > 0 && (
+                    <button
+                      onClick={() => setCompletedWeeks([])}
+                      className="text-[11px] text-rose-500 hover:underline cursor-pointer"
+                    >
+                      Reset Check-Offs
+                    </button>
+                  )}
+                </div>
+                <div className={`w-full h-2 rounded-full overflow-hidden ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all duration-300"
+                    style={{
+                      width: `${goalAnalysis.estimatedWeeks > 0 ? Math.min(100, (completedWeeks.filter((w) => w <= goalAnalysis.estimatedWeeks).length / goalAnalysis.estimatedWeeks) * 100) : 0}%`
+                    }}
+                  />
+                </div>
+
                 {/* Detailed Week-by-Week Schedule Table */}
                 <div className="overflow-x-auto max-h-80 overflow-y-auto rounded-xl border border-slate-200/70 dark:border-slate-800">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className={`sticky top-0 z-10 ${darkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-700'}`}>
                       <tr>
+                        <th className="py-2.5 px-3">Done</th>
                         <th className="py-2.5 px-3">Week</th>
                         <th className="py-2.5 px-3">Phase</th>
                         <th className="py-2.5 px-3">Incline</th>
                         <th className="py-2.5 px-3">Speed</th>
                         <th className="py-2.5 px-3">Duration</th>
-                        <th className="py-2.5 px-3">Freq</th>
                         <th className="py-2.5 px-3">METs / Climb</th>
-                        <th className="py-2.5 px-3">Weekly Coaching Focus</th>
+                        <th className="py-2.5 px-3">Action</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${darkMode ? 'divide-slate-800' : 'divide-slate-200'}`}>
-                      {goalAnalysis.weeks.map((wk) => (
-                        <tr
-                          key={wk.week}
-                          className={
-                            wk.isDeload
-                              ? darkMode ? 'bg-sky-950/30' : 'bg-sky-50/70'
-                              : wk.week === goalAnalysis.estimatedWeeks
-                              ? darkMode ? 'bg-emerald-950/30' : 'bg-emerald-50/70'
-                              : ''
-                          }
-                        >
-                          <td className="py-2 px-3 font-bold">
-                            Wk {wk.week}
-                            {wk.isDeload && <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-500">DELOAD</span>}
-                            {wk.week === goalAnalysis.estimatedWeeks && <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-500">GOAL</span>}
-                          </td>
-                          <td className="py-2 px-3">{wk.phase}</td>
-                          <td className="py-2 px-3 font-bold text-indigo-500">{wk.incline}%</td>
-                          <td className="py-2 px-3">{wk.speed} km/h</td>
-                          <td className="py-2 px-3">{wk.duration} min</td>
-                          <td className="py-2 px-3">{wk.sessions}×/wk</td>
-                          <td className="py-2 px-3">{wk.estMETs} METs • ↑{wk.verticalM}m</td>
-                          <td className={`py-2 px-3 ${mutedText}`}>{wk.focus}</td>
-                        </tr>
-                      ))}
+                      {goalAnalysis.weeks.map((wk) => {
+                        const isDone = completedWeeks.includes(wk.week);
+                        return (
+                          <tr
+                            key={wk.week}
+                            className={`transition-colors ${
+                              isDone
+                                ? darkMode ? 'bg-emerald-950/25 opacity-75' : 'bg-emerald-50/70 opacity-85'
+                                : wk.isDeload
+                                ? darkMode ? 'bg-sky-950/30' : 'bg-sky-50/70'
+                                : wk.week === goalAnalysis.estimatedWeeks
+                                ? darkMode ? 'bg-emerald-950/30' : 'bg-emerald-50/70'
+                                : ''
+                            }`}
+                          >
+                            <td className="py-2 px-3">
+                              <button
+                                onClick={() => toggleArrayItem(setCompletedWeeks, wk.week)}
+                                aria-label={`Mark week ${wk.week} as ${isDone ? 'incomplete' : 'complete'}`}
+                                className="text-emerald-600 dark:text-emerald-400 cursor-pointer flex items-center"
+                              >
+                                {isDone ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4 opacity-50" />}
+                              </button>
+                            </td>
+                            <td className="py-2 px-3 font-bold whitespace-nowrap">
+                              Wk {wk.week}
+                              {wk.isDeload && <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-600 dark:text-sky-300">DELOAD</span>}
+                              {wk.week === goalAnalysis.estimatedWeeks && <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">GOAL</span>}
+                            </td>
+                            <td className="py-2 px-3">{wk.phase}</td>
+                            <td className="py-2 px-3 font-bold text-indigo-600 dark:text-indigo-300">{wk.incline}%</td>
+                            <td className="py-2 px-3 whitespace-nowrap">{fmtSpeed(wk.speed)}</td>
+                            <td className="py-2 px-3 whitespace-nowrap">{wk.duration} min • {wk.sessions}×/wk</td>
+                            <td className="py-2 px-3 whitespace-nowrap">{wk.estMETs} METs • ↑{fmtRise(wk.verticalM)}</td>
+                            <td className="py-2 px-3">
+                              <button
+                                onClick={() => {
+                                  setInclinePct(wk.incline);
+                                  setSpeedKmh(wk.speed);
+                                  setTargetMode('duration');
+                                  setTargetDurationMin(wk.duration);
+                                  setActiveTab('analyzer');
+                                }}
+                                className="text-[10px] font-bold px-2 py-1 rounded-lg bg-indigo-500/12 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/25 cursor-pointer whitespace-nowrap"
+                              >
+                                Load →
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -3538,16 +3590,47 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Traffic-Light Directive */}
-              <div className={`p-4 rounded-xl border ${
+              {/* Traffic-Light Directive with One-Click Auto-Sync */}
+              <div className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                 trafficResult.color === 'green'
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
                   : trafficResult.color === 'yellow'
                   ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300'
                   : 'bg-rose-500/15 border-rose-500/40 text-rose-800 dark:text-rose-300'
               }`}>
-                <p className="font-bold text-sm">{trafficResult.title}</p>
-                <p className="text-xs mt-1 opacity-90">{trafficResult.action}</p>
+                <div>
+                  <p className="font-bold text-sm">{trafficResult.title}</p>
+                  <p className="text-xs mt-1 opacity-90">{trafficResult.action}</p>
+                </div>
+                <button
+                  onClick={() => {
+                    if (trafficResult.color === 'red') {
+                      setInclinePct(0);
+                      setSpeedKmh((s) => Math.min(s, 3.2));
+                      setActiveTab('analyzer');
+                    } else if (trafficResult.color === 'yellow') {
+                      setInclinePct((g) => Math.max(0, Number((g - 5).toFixed(1))));
+                      setTargetMode('duration');
+                      setTargetDurationMin((d) => Math.max(10, Math.round(d * 0.7)));
+                      setActiveTab('analyzer');
+                    } else if (!clinicalCap.noTreadmill) {
+                      setShowGuidedWalk(true);
+                    }
+                  }}
+                  className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                    trafficResult.color === 'green'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : trafficResult.color === 'yellow'
+                      ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                      : 'bg-rose-600 hover:bg-rose-700 text-white'
+                  }`}
+                >
+                  {trafficResult.color === 'green'
+                    ? 'Start Guided Walk →'
+                    : trafficResult.color === 'yellow'
+                    ? 'Apply −5% Deload →'
+                    : 'Set 0% Recovery →'}
+                </button>
               </div>
 
               {/* Saved Logs */}
