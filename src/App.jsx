@@ -64,6 +64,7 @@ import Vo2Gauge from './components/Vo2Gauge';
 import ProtocolComparator from './components/ProtocolComparator';
 import WorkoutAnalytics from './components/WorkoutAnalytics';
 import CommandPalette from './components/CommandPalette';
+import { FeedScreen, RecordScreen, ChallengesScreen, ProfileScreen } from './social/SocialScreens';
 import inclineHeroImg from './assets/incline-hero.jpg';
 import bodyAnatomyImg from './assets/body-anatomy.jpg';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -574,7 +575,7 @@ function getCappedSliderStyle(value, maxCap, noTreadmill, darkMode) {
   const safePct = noTreadmill ? 0 : Math.min(100, Math.max(0, (maxCap / 25) * 100));
   const valPct = Math.min(100, Math.max(0, (value / 25) * 100));
   const safeTrack = darkMode ? '#334155' : '#cbd5e1';
-  const fillColor = noTreadmill || value > maxCap ? '#f43f5e' : '#4f46e5';
+  const fillColor = noTreadmill || value > maxCap ? '#f43f5e' : '#f4511e';
   const unsafeTint = darkMode ? 'rgba(244,63,94,0.38)' : 'rgba(244,63,94,0.28)';
 
   if (safePct >= 100) {
@@ -586,7 +587,7 @@ function getCappedSliderStyle(value, maxCap, noTreadmill, darkMode) {
     };
   }
   return {
-    background: `linear-gradient(to right, #4f46e5 0%, #4f46e5 ${safePct}%, #f43f5e ${safePct}%, #f43f5e ${valPct}%, ${unsafeTint} ${valPct}%, ${unsafeTint} 100%)`
+    background: `linear-gradient(to right, #f4511e 0%, #f4511e ${safePct}%, #f43f5e ${safePct}%, #f43f5e ${valPct}%, ${unsafeTint} ${valPct}%, ${unsafeTint} 100%)`
   };
 }
 
@@ -597,7 +598,7 @@ function getCappedSliderStyle(value, maxCap, noTreadmill, darkMode) {
 export default function App() {
   const [darkMode, setDarkMode] = useState(() => loadStorage('inclineiq_dark', false));
   const [unitSystem, setUnitSystem] = useState(() => loadStorage('inclineiq_unit', 'metric')); // 'metric' | 'imperial'
-  const [activeTab, setActiveTab] = useState('screening');
+  const [activeTab, setActiveTab] = useState('feed');
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showGuidedWalk, setShowGuidedWalk] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
@@ -678,21 +679,21 @@ export default function App() {
   useEffect(() => {
     try {
       const p = new URLSearchParams(window.location.search);
-      const validTabs = ['screening', 'analyzer', 'goals', 'explorer', 'readiness', 'progression', 'reference'];
+      const validTabs = ['feed', 'record', 'challenges', 'profile', 'screening', 'analyzer', 'goals', 'explorer', 'readiness', 'progression', 'reference'];
       const tab = p.get('tab');
       if (tab && validTabs.includes(tab)) {
         setActiveTab(tab);
         setShowWelcome(false);
       }
-      const qAge = Number(p.get('age'));
+      const qAge = p.has('age') ? Number(p.get('age')) : NaN;
       if (!isNaN(qAge) && qAge >= 8 && qAge <= 89) setAge(qAge);
       const qSex = p.get('sex');
       if (qSex === 'male' || qSex === 'female') setSex(qSex);
-      const qW = Number(p.get('w'));
+      const qW = p.has('w') ? Number(p.get('w')) : NaN;
       if (!isNaN(qW) && qW >= 35 && qW <= 150) setWeightKg(qW);
-      const qG = Number(p.get('g'));
+      const qG = p.has('g') ? Number(p.get('g')) : NaN;
       if (!isNaN(qG) && qG >= 0 && qG <= 25) setInclinePct(qG);
-      const qS = Number(p.get('s'));
+      const qS = p.has('s') ? Number(p.get('s')) : NaN;
       if (!isNaN(qS) && qS >= 2 && qS <= 6) setSpeedKmh(qS);
     } catch {
       // ignore invalid query strings
@@ -1089,6 +1090,22 @@ export default function App() {
     }
   };
 
+  // Social Record screen: save locally first (works signed-out); sync when signed in.
+  const handleSaveActivity = async (entry) => {
+    const local = {
+      id: Date.now(),
+      date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      title: entry.title,
+      incline: entry.incline, speed: entry.speed, durationMin: entry.durationMin,
+      kcal: entry.kcal, verticalM: entry.verticalM, vo2pct: entry.vo2pct,
+      source: entry.source || 'Record'
+    };
+    setWorkoutLogs((prev) => [local, ...prev]);
+    if (user) {
+      try { await handleLogWorkout(entry); } catch { /* local copy kept */ }
+    }
+  };
+
   const handleDeleteWorkout = async (id) => {
     const activeUser = await ensureSignedIn();
     if (!activeUser) return;
@@ -1227,21 +1244,21 @@ export default function App() {
     if (habitualActive && knownDisease) {
       return {
         level: 'caution',
-        title: 'Cleared for Moderate; Seek Clearance Before Vigorous (≥6 METs)',
+        title: 'Moderate intensity may be appropriate; check with a clinician before vigorous (≥6 METs)',
         desc: 'As an active asymptomatic individual with known disease, you may continue moderate walking (3–5.9 METs) but should obtain physician clearance before progressing to vigorous (≥6 METs) steep inclines.'
       };
     }
     if (!habitualActive && !knownDisease) {
       return {
         level: 'caution',
-        title: 'Cleared for Light-to-Moderate Start (Gradual Ramp)',
+        title: 'Suggested light-to-moderate start (gradual ramp)',
         desc: 'Begin at 0%–5% incline and progress by +1%–2% every 1–2 weeks to avoid the unaccustomed vigorous cardiac risk spike and tendon overload.'
       };
     }
     return {
       level: 'clear',
-      title: 'Cleared for Progressive Incline Training',
-      desc: 'No ACSM pre-screening red flags detected. Follow your personalized incline ceiling, tendon spacing (≥36–48h for steep bouts), and indoor fan cooling rules.'
+      title: 'No red flags selected — general guidance only, not medical clearance',
+      desc: 'No ACSM pre-screening red flags were selected. Follow your personalized incline ceiling, tendon spacing (≥36–48h for steep bouts), and indoor fan cooling rules.'
     };
   }, [habitualActive, knownDisease, selectedSymptoms]);
 
@@ -1414,7 +1431,7 @@ export default function App() {
     const exceeds28Weeks = rawTotalWeeks + deloadCount > 28;
 
     // Feasibility rating
-    let feasibility = { status: 'optimal', label: 'Realistic & Clinically Sound', color: 'emerald' };
+    let feasibility = { status: 'optimal', label: 'Realistic & evidence-informed', color: 'emerald' };
     if (clinicalCap.noTreadmill) {
       feasibility = { status: 'blocked', label: 'Treadmill Contraindicated (Medical Lock)', color: 'rose' };
     } else if (isClinicallyCapped) {
@@ -1727,6 +1744,15 @@ export default function App() {
     { id: 'reference', label: '7. Clinical Hub', short: 'Hub', icon: BookOpen }
   ];
 
+  const primaryNav = [
+    { id: 'feed', label: 'Feed', short: 'Feed', icon: Activity },
+    { id: 'record', label: 'Record', short: 'Record', icon: Play },
+    { id: 'analyzer', label: 'Plan', short: 'Plan', icon: Sliders },
+    { id: 'challenges', label: 'Challenges', short: 'Challenges', icon: Award },
+    { id: 'profile', label: 'Profile', short: 'Profile', icon: User }
+  ];
+  const isSocialTab = ['feed', 'record', 'challenges', 'profile'].includes(activeTab);
+
   const selectedBodyPart = BODY_PARTS.find((p) => p.id === selectedPartId) || BODY_PARTS[0];
 
   const totalLoggedRiseM = workoutLogs.reduce((acc, w) => acc + (w.verticalM || 0), 0);
@@ -1750,17 +1776,17 @@ export default function App() {
             title="Show overview banner"
             className="flex items-center gap-2.5 min-w-0 pr-2 rounded-xl text-left cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-indigo-600/20 shrink-0 transition-transform group-hover:scale-105">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#f4511e] to-[#ff8a3d] flex items-center justify-center text-white shadow-md shadow-orange-600/25 shrink-0 transition-transform group-hover:scale-105">
               <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-extrabold tracking-tight leading-tight flex items-center gap-2 truncate">
                 InclineIQ
-                <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
-                  Clinical Edition
+                <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#f4511e]/12 text-[#c2410c] dark:text-orange-300 border border-[#f4511e]/25">
+                  Climb Club
                 </span>
               </h1>
-              <p className={`hidden sm:block text-[11px] truncate ${mutedText}`}>Incline Treadmill Walking Analyzer &amp; Evidence Guide</p>
+              <p className={`hidden sm:block text-[11px] truncate ${mutedText}`}>Climb more. Guess less. Incline walking, together.</p>
             </div>
           </button>
 
@@ -1768,7 +1794,7 @@ export default function App() {
             {/* Active Cap Indicator — ALWAYS visible on mobile & desktop for safety */}
             <button
               onClick={() => setActiveTab('screening')}
-              title="View active clinical safety cap"
+              title="View suggested grade range"
               className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-full border cursor-pointer transition whitespace-nowrap ${
                 clinicalCap.noTreadmill || clinicalCap.maxCap === 0
                   ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30 hover:bg-rose-500/20'
@@ -1786,7 +1812,7 @@ export default function App() {
                     : 'bg-emerald-500'
                 }`}
               />
-              <span className="hidden sm:inline">{clinicalCap.noTreadmill ? 'No Treadmill' : `Safe Cap: ≤${clinicalCap.maxCap}%`}</span>
+              <span className="hidden sm:inline">{clinicalCap.noTreadmill ? 'No Treadmill' : `Suggested ≤${clinicalCap.maxCap}%`}</span>
               <span className="sm:hidden">{clinicalCap.noTreadmill ? 'Lock' : `≤${clinicalCap.maxCap}%`}</span>
             </button>
 
@@ -1820,7 +1846,7 @@ export default function App() {
               onClick={() => setUnitSystem((u) => (u === 'metric' ? 'imperial' : 'metric'))}
               aria-label={`Switch units (currently ${unitSystem})`}
               title="Toggle Metric (kg/km/m) / Imperial (lbs/mph/ft)"
-              className={`text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${
+              className={`hidden min-[420px]:block text-[11px] font-bold px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${
                 darkMode
                   ? 'bg-slate-800/80 border-slate-700/80 text-slate-200 hover:bg-slate-700'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100 shadow-xs'
@@ -1833,7 +1859,7 @@ export default function App() {
               onClick={() => setShowPrintModal(true)}
               aria-label="Print or Export Summary"
               title="Print / Export Personal Summary"
-              className="flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white shadow-sm shadow-indigo-600/20 transition cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 text-xs font-semibold px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#f4511e] to-[#ff8a3d] hover:from-indigo-500 hover:to-blue-500 text-white shadow-sm shadow-indigo-600/20 transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span className="hidden lg:inline">Export Summary</span>
@@ -1884,7 +1910,7 @@ export default function App() {
                 : 'bg-slate-100/90 border-slate-200/80'
             }`}
           >
-            {navItems.map((item) => {
+            {[...primaryNav, ...navItems.filter((n) => n.id !== 'analyzer')].map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -1901,7 +1927,7 @@ export default function App() {
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 border border-transparent'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-indigo-500 dark:text-emerald-400' : ''}`} />
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#f4511e]' : ''}`} />
                   {item.label}
                 </button>
               );
@@ -1915,7 +1941,7 @@ export default function App() {
          ==================================================================== */}
       <main className="max-w-7xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-5 sm:space-y-6">
         {/* Flagship Editorial Hero Banner (Skippable) */}
-        {showWelcome && (
+        {showWelcome && !isSocialTab && (
           <section className="relative overflow-hidden rounded-3xl border border-slate-800/80 bg-[#0b1220] text-white shadow-xl shadow-slate-950/20">
             <img
               src={inclineHeroImg}
@@ -2011,6 +2037,25 @@ export default function App() {
 
         {/* Active module panel wrapper for smooth tab fade-slide animation */}
         <div key={activeTab} className="panel-enter space-y-5 sm:space-y-6">
+        {activeTab === 'feed' && (
+          <FeedScreen workoutLogs={workoutLogs} user={user} darkMode={darkMode}
+            onNavigate={setActiveTab} onRecord={() => setActiveTab('record')} />
+        )}
+        {activeTab === 'record' && (
+          <RecordScreen darkMode={darkMode} inclinePct={inclinePct} setInclinePct={setInclinePct}
+            speedKmh={speedKmh} setSpeedKmh={setSpeedKmh} bio={bio} pctVO2max={pctVO2max}
+            clinicalCap={clinicalCap} screeningStatus={screeningStatus}
+            onOpenGuided={() => setShowGuidedWalk(true)} onSaveActivity={handleSaveActivity}
+            onNavigate={setActiveTab} />
+        )}
+        {activeTab === 'challenges' && (
+          <ChallengesScreen workoutLogs={workoutLogs} darkMode={darkMode}
+            onRecord={() => setActiveTab('record')} />
+        )}
+        {activeTab === 'profile' && (
+          <ProfileScreen workoutLogs={workoutLogs} user={user} darkMode={darkMode}
+            onNavigate={setActiveTab} onRecord={() => setActiveTab('record')} />
+        )}
 
         {/* ==================================================================
             MODULE 1: SAFETY & MEDICATION PRE-SCREENING GATE
@@ -4330,27 +4375,31 @@ export default function App() {
          ==================================================================== */}
       <nav
         aria-label="Primary mobile navigation"
-        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md px-1 py-1.5 overflow-x-auto no-scrollbar ${
+        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${
           darkMode ? 'bg-slate-950/95 border-slate-800' : 'bg-white/95 border-slate-200'
         }`}
       >
-        <div className="flex items-center justify-between gap-0.5 min-w-[360px]">
-          {navItems.map((item) => {
+        <div className="flex items-end justify-between max-w-md mx-auto">
+          {primaryNav.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
+            if (item.id === 'record') {
+              return (
+                <button key={item.id} onClick={() => setActiveTab(item.id)} aria-label="Record"
+                  className="flex flex-col items-center -mt-5 cursor-pointer">
+                  <span className={`w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg shadow-orange-600/35 border-4 ${darkMode ? 'border-slate-950' : 'border-white'} bg-gradient-to-br from-[#f4511e] to-[#ff8a3d] transition-transform ${isActive ? 'scale-105' : ''}`}>
+                    <Icon className="w-6 h-6 fill-white" />
+                  </span>
+                  <span className={`text-[10px] font-bold mt-1 ${isActive ? 'text-[#f4511e]' : darkMode ? 'text-slate-400' : 'text-slate-500'}`}>{item.short}</span>
+                </button>
+              );
+            }
             return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl text-[10px] font-semibold transition cursor-pointer ${
-                  isActive
-                    ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10'
-                    : darkMode
-                    ? 'text-slate-400'
-                    : 'text-slate-500'
-                }`}
-              >
-                <Icon className="w-4 h-4 mb-0.5" />
+              <button key={item.id} onClick={() => setActiveTab(item.id)}
+                className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
+                  isActive ? 'text-[#f4511e]' : darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}>
+                <Icon className="w-5 h-5 mb-0.5" />
                 <span className="truncate">{item.short}</span>
               </button>
             );
